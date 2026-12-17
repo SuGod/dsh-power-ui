@@ -1,10 +1,12 @@
 # `dsh-power-ui` 详细开发方案文档（工程规格书）
 
 > **插件标识**：`dsh-power-ui`（`package.json` `name` 与 `cordis.patch.yml` 条目 ID）  
-> **目标平台**：DeepSeek Harness (`DSH`) `^0.3.0-rc.2`（Electron Desktop + Web GUI，Node `24.22.3`）  
+> **目标平台**：DeepSeek Harness (`DSH`) `^0.3.0-rc.2`（Electron Desktop + Web GUI，Node `24.22.3`；2026-12-17 在 `0.3.0-rc.3` 实测）
 > **参考实现**：`reference/agy-powertools`（仅作本地只读参考，`.gitignore` 已忽略且永不提交）  
 > **配套规范**：[AGENTS.md](../AGENTS.md) · [DSH 插件开发规范](dsh-plugin-spec.md) · [代码编写规范](coding-standards.md) · [评估分析报告](evaluation-report.md)  
 > **功能聚焦**：**模块一：流光与动效 (`beams-effects`)**、**模块二：侧栏与布局 (`beams-sidebar`)**、**DSH 原生风格设置选项页**，以及标准 DSH 展示包资源（**不做多账号切换**及其他非相关模块）。
+
+> **2026-12-17 实施态更新**：上文保留为初始工程规格；当日后续变更（移除 `language` 配置、标题仅 `MM-DD`、接入 Codex Effort Slider 与设置页演示预览、rc.3 锚点修复）统一以文末 **§9** 为准。
 
 ---
 
@@ -147,11 +149,13 @@ dsh-power-ui/ (本地工作目录 d:\workspace\dsh-power-ui)
 │     ├─ store.ts                     # 设置同步 Store + 实时预览态 (beamPreview / sidebarBeamPreview)
 │     ├─ bridge.ts                    # DSH UiSessionStatus / Sessions / Workspaces / Theme 桥接层
 │     ├─ motion.ts                    # 跨平台 createMotionController (15..60fps / 0 / hidden / blur)
+│     ├─ effort-slider.ts             # 自 reference/dsh-codex-effort-slider 移植的推理等级滑条
 │     ├─ ui/
 │     │  ├─ Primitives.tsx            # 对齐 DSH 原生规格自绘组件 (Switch/Select/Segmented/Range/Button)
 │     │  └─ primitives-css.ts         # 全部基于 --dsw-alias-* Tokens 的设置页 CSS
 │     ├─ components/
-│     │  ├─ SettingsSection.tsx       # 设置侧栏入口视图 (总开关 + 流光与动效 + 侧栏与布局)
+│     │  ├─ SettingsSection.tsx       # 设置侧栏入口视图 (总开关 + 流光与动效 + 侧栏与布局 + 推理等级滑条)
+│     │  ├─ EffortSliderSettings.tsx  # 推理等级滑条设置区 + 演示预览
 │     │  ├─ SettingsIcon.tsx          # settings.section.icon 导航矢量图标
 │     │  ├─ ComposerBeam.tsx          # WebGL2/WebGL1 SDF 着色器 + SVG strokeDasharray 降级
 │     │  ├─ RunningGroup.tsx          # 顶部监控分组 + 未读/已读滞留状态机 + 拖拽调高 + 悬停浮卡
@@ -159,7 +163,7 @@ dsh-power-ui/ (本地工作目录 d:\workspace\dsh-power-ui)
 │     │  └─ OverviewPinButton.tsx     # 右侧概览快捷图钉开关按钮
 │     └─ enhancers/
 │        ├─ sidebar-beam.ts           # 侧栏行 sweep/pulse-inner/pulse-outside 流光 + spinner 隐藏
-│        ├─ title-context.ts          # MM-DD (+ 项目名) 标题前缀写入与编辑保护
+│        ├─ title-context.ts          # MM-DD 标题前缀写入与编辑保护
 │        ├─ project-limit.ts          # 对 SESSION_WATERMARK_BASE=5 的展开/收起兼容层
 │        ├─ taskbar-badge.ts          # <title> MutationObserver + (N) 未读徽标
 │        ├─ layout-overrides.ts       # keepTurnOutline / keepOverviewOpen / pinOverview / hideVoice
@@ -178,12 +182,11 @@ dsh-power-ui/ (本地工作目录 d:\workspace\dsh-power-ui)
 
 ### 2.1 配置 Schema 与边界校验 (`src/shared/settings.ts`)
 
-1:1 映射 `reference/agy-powertools` 的 `beams-effects` 与 `beams-sidebar` 配置项，外加插件总开关及语言控制：
+1:1 映射 `reference/agy-powertools` 的 `beams-effects` 与 `beams-sidebar` 配置项，外加插件总开关（2026-12-17 起 `language` 配置已删除，共 25 键）：
 
 | 所属组 | Key | 类型 / 枚举约束 | 默认值 | 归一化与校验规则 |
 | :--- | :--- | :--- | :--- | :--- |
 | **最小基座** | `enabled` | `boolean` | `true` | 非布尔回退 `true` |
-| ^ | `language` | `'auto' \| 'zh-CN' \| 'en'` | `'auto'` | `'auto'` 时随 DSH `<html lang>` / `ctx.locale` 自动切换；仅白名单三项生效 |
 | **流光与动效**<br>(`beams-effects`) | `animationFps` | `15 \| 24 \| 30 \| 45 \| 60 \| 0` | `0` | 非白名单数值回退 `0`（0 = 跟随屏幕） |
 | ^ | `composerWorkingBeam` | `boolean` | `false` | 布尔校验 |
 | ^ | `composerWorkingBeamPalette` | `'gemini' \| 'aurora' \| 'colorful' \| 'neon' \| 'accent'`<br>*(扩展保留 `'quota'`)* | `'gemini'` | 若未接入预算扩展，传入 `'quota'` 时自动映射回 `'gemini'`（或保留键值供后续开启） |
@@ -405,7 +408,6 @@ export function apply(ctx: ClientContext): () => void {
   1. **顶部页标题与总控卡**：
      - 页标题：`Power UI`（英文 `Power UI`）
      - 行 1：`启用 Power UI` (`enabled`) — 关闭后折叠下方两张业务卡并立即清除所有端上装饰（保留配置值）；
-     - 行 2：`界面语言` (`language`) — `SelectMenu`：`跟随 DSH (Auto)` / `简体中文` / `English`。
   2. **区块一：「流光与动效」**（分组右上角提供「恢复默认」按钮重置 `BEAMS_EFFECTS_RESET_KEYS`）：
      - **动画帧率 (`animationFps`)**：`SelectMenu`（`15 FPS`, `24 FPS`, `30 FPS`, `45 FPS`, `60 FPS`, `跟随屏幕`）。
      - **工作时输入框流光 (`composerWorkingBeam`)**：`Switch`，开启后同卡内部展开子面板：
@@ -431,7 +433,10 @@ export function apply(ctx: ClientContext): () => void {
      - `切换会话时保持概览` (`keepOverviewOpen`)：`Switch`
      - `窄窗口固定概览面板` (`pinOverview`)：`Switch`
      - `输入框工作树与分支提示` (`composerGitBar`)：`Switch`
-     - `隐藏输入框语音模式按钮` (`composerHideVoiceButton`)：`Switch`
+      - `隐藏输入框语音模式按钮` (`composerHideVoiceButton`)：`Switch`
+   4. **区块三：「推理等级滑条」**（`EffortSliderSettings`，紧接「侧栏与布局」之后）：
+      - 原右键菜单的 15 项设置全部改为设置行（手感、功能、外观分组），每项带说明文字；提供「恢复默认外观」「全部恢复默认」。
+      - 下方提供「演示预览」：复用真实 `.dsh-pui-ces-*` 滑条 DOM、样式与算法，支持拖动并随设置实时变化，不影响真实会话设置。
 
 ---
 
@@ -521,7 +526,7 @@ export function apply(ctx: ClientContext): () => void {
 
 1. **`title-context.ts`**：
    - 根据 `bridge.sessions` 中 `createdAt`（无则回退 `updatedAt`）格式化本地时区 `MM-DD`（补零）；
-   - 判断当前侧栏列表是分组模式还是平铺模式：若行前不存在工作区祖先或行本身非工作区缩进层级，则从 `bridge.workspaces` 查找所属工作区名并裁剪（最多 12 个字符 + `…`）拼为 `MM-DD 项目名`；否则仅保留 `MM-DD`；
+   - 所有侧栏行统一只显示本地时区 `MM-DD`（补零）的前缀，不再读取或显示工作区名；
    - 定位 `[data-row-key="session:<id>"]` 内的标题容器（避开任何正在编辑状态的 `input` / `textarea` / `[contenteditable]`），写入 `data-dsh-pui-title-prefix` 属性，经 CSS `::before` 以 `--dsw-alias-label-caption` + `font-variant-numeric: tabular-nums; margin-right: 6px` 渲染，完全兼容 DSH `MarqueeText`（加在标题静态外框或首插微标签上以避免随跑马灯文字整段截断错误）。
 2. **`project-limit.ts`**：
    - 在 DSH 原生 `WorkspaceBrowser.tsx` 硬编码 `SESSION_WATERMARK_BASE = 5` 下实施分层无侵入兼容：
@@ -579,7 +584,7 @@ export function apply(ctx: ClientContext): () => void {
 
 ### 7.3 自动化单元测试套件 (`test/*.test.mjs`, `node:test`)
 
-1. **`settings.test.mjs`**：校验 26 键默认值、速度/粗细夹逼 (`25..200`)、枚举拒绝、`BEAMS_EFFECTS_RESET_KEYS` / `BEAMS_SIDEBAR_RESET_KEYS` 局部重置及非法 JSON 回退。
+1. **`settings.test.mjs`**：校验 25 键默认值、速度/粗细夹逼 (`25..200`)、枚举拒绝、`BEAMS_EFFECTS_RESET_KEYS` / `BEAMS_SIDEBAR_RESET_KEYS` 局部重置及非法 JSON 回退。
 2. **`palettes-and-motion.test.mjs`**：校验 5 套流光色板 Float/Hex 精度、`expandPaletteStops` 6 段插值、`createMotionController` 在 `15/30/60/0fps` 及 `document.hidden` 切换下的调度精度和 `dispose()` 清理。
 3. **`git-context.test.mjs`**：临时建立真 Git 仓库 + `git worktree add` 派生工作树，实测 `.git` 文件定位、操作状态标记 (`MERGE_HEAD`)、分支占用的识别、合法分支切换、`CHECKOUT_CONFLICT` 拦截与 `UNSAFE_BRANCH_RE` 拒绝注入。
 4. **`running-group-state.test.mjs`**：完整验证 `RunningGroup` 状态机跃迁 (`running` -> `waiting` -> `unread` -> `keepRead` -> `dismissed`)、`pointerInGroup` 悬停保护、单行 `×` / 清空已读后静默不回弹以及新消息再次唤醒行为。
@@ -596,3 +601,29 @@ export function apply(ctx: ClientContext): () => void {
 | **Phase 2：侧栏监控分组与状态增强** | `RunningGroup.tsx` (状态机 + 拖拽调高 + 悬停卡片), `title-context.ts`, `project-limit.ts`, `taskbar-badge.ts`, `test/running-group-state.test.mjs` | 多会话并发下顶部聚合组流畅排序无跳动，清空已读防回弹有效，`MM-DD` 日期不影响原生重命名，`(N)` 标题未读徽标切窗自动消除 |
 | **Phase 3：右栏布局固定与 Git 工具栏** | `layout-overrides.ts`, `OverviewPinButton.tsx`, `ComposerGitBar.tsx`, `test/dom-enhancers.test.mjs` | 窄窗轮次目录常驻可点；切换会话窄窗概览保持不闪关；`pinOverview` 缩窄桌面时仍稳态侧停且可点图钉切换；Git 分支切换与打开文件夹准确可靠；隐藏语音仅隐藏空闲态 |
 | **Phase 4：双端实机验收与打包交付** | 全量回归、明暗主题 + 中英切换实测、CLI Profile 零阻塞复测、清理验证与 `README.md` | Desktop (Electron) 与 Web GUI (`dsh --profile web`) 下所有条目及开关全开/关停卸载零残留；`reference/` 在 Git 中完全保持忽略 |
+
+---
+
+## 9. 2026-12-17 后续变更记录
+
+### 9.1 配置与界面收敛
+
+- 删除 `language`、`composerQuotaHalo*`（3 键）与 `composerHideVoiceButton`：`PowerUiSettings` 统一为 **37 键**（1 基础总开关 + 10 流光与动效 + 10 侧栏与布局 + 16 推理等级滑条配置）。设置页全部文案（含推理等级滑条）由 DSH 展示语言经 `resolveLanguage(dshOrDocLocale)` 自动双语切换（`en` / `zh-CN`）。
+- `sidebarTitleContext` 的标题前缀统一只显示 `MM-DD`；删除工作区名称裁剪与平铺模式判断，不再追加项目名。
+
+### 9.2 Codex Effort Slider 集成与统一
+
+- 从 `reference/dsh-codex-effort-slider`（2.0.6）移植推理等级滑条到 `src/client/effort-slider.ts`：占用 `conversation.input.right` 槽，entry id `codex-effort-slider`、order 40；保留连续拖动、点击、键盘、滚轮、自动/手动档位等全部交互及 `dsh-pui-ces-*` 样式。
+- 客户端入口顶层收敛为 `export const inject = ['slots'] as const`，通过嵌套 `ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote', 'remote.session'], ...)` 安全挂载滑条，且严格受总开关 `settings.enabled` 启停控制；移除模块加载期顶层 `installStyles()` 副作用，停用或卸载时彻底清除 `style[data-dsh-pui-style="effort-slider"]`。
+- 15 项设置（含 `effortCustomPalette` 共 16 键）已并入宿主统一配置 `$DSH_HOME/power-ui/settings.json`（`/__pui/settings` 与 `localStorage['dsh.power-ui.settings']` 缓存，自动一次性迁移并清理旧 `localStorage['dsh-power-ui.settings']`）；原右键弹窗设置代码及 `"右键滑条可自定义外观"` 提示已彻底移除。
+- `EffortSliderSettings.tsx` 支持完整双语并修复 `EffortSliderDemo` 的 `data-energy`/`data-twinkle` 节点归属与流星/星尘爆发动画。
+
+### 9.3 DSH 0.3.0-rc.3 实机适配与缺陷修复
+
+- `keepTurnOutline` 的 TurnNavigator 锚点改为 `[data-conversation-content] nav:has(> div > div > button[data-index][aria-describedby])`；`pinOverview` 的 CSS 变量覆写补到 `[data-session-panel-probe]` / `[data-session-panel]`。
+- 修复 `layout-overrides.ts` 中 `keepOverviewOpen` 切换会话时新按钮异步挂载导致 `lastOpenState` 被覆盖的竞态；修复 `ComposerBeam.tsx` `pendingInteraction` 亮起条件；修复 `RunningGroup.tsx` 无工作区头时的列表容器兜底挂载；修复 `project-limit.ts` 对活跃/未读行豁免；统一 `global-styles.ts` 浮层使用 `--dsw-alias-bg-layer-1` / `--dsw-elevation-panel`。
+- `routes.ts` 对缺失目录/非仓库与分支冲突分别返回规范 `404` / `409` 状态码。
+
+### 9.4 后续实机回归事项
+
+- 当前代码与 21+ 项单测/静态审计已在本地全绿；升级后的统一配置、总开关启停滑条、双语设置页与 rc.3 布局待在实机 DSH Desktop + Web 环境再次目视复核。

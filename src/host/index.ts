@@ -10,9 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { createGitContextService } from './git-context.ts';
 import { ROUTE_PREFIX, createRoutesHandler, type HostPeerLike } from './routes.ts';
 import { createSettingsStore, resolveStorePath } from './settings-store.ts';
-
-const PLUGIN_ID = 'dsh-power-ui';
-const PLUGIN_VERSION = '1.0.0';
+import { createUpdateChecker } from './upgrade.ts';
+import { PLUGIN_ID, PLUGIN_VERSION } from '../shared/version.ts';
 
 interface LoggerLike {
   info?(...args: unknown[]): void;
@@ -91,6 +90,9 @@ export function apply(ctx: HostContextLike, initialConfig?: Record<string, unkno
     auditClientBundle(logger);
     const store = createSettingsStore(resolveStorePath(ctx), initialConfig);
     const gitService = createGitContextService();
+    const updateChecker = createUpdateChecker({
+      getMigrationInfo: () => store.getMigrationInfo(),
+    });
 
     // 1. Inject initial settings snapshot into HTML head before client bundles boot.
     ctx.on?.('webserver/index-inject', (table: unknown) => {
@@ -114,7 +116,7 @@ export function apply(ctx: HostContextLike, initialConfig?: Record<string, unkno
     ctx.inject?.(['webServer'], (sub) => {
       sub.effect?.(() => {
         if (!sub.webServer) return undefined;
-        const handler = createRoutesHandler({ store, gitService, requireOwner: true });
+        const handler = createRoutesHandler({ store, gitService, updateChecker, requireOwner: true });
         const unregister = sub.webServer.register({
           kind: 'prefix',
           path: ROUTE_PREFIX,

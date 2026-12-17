@@ -187,7 +187,7 @@ test('RunningGroupStateMachine enforces keepRead max 20 retained items', () => {
   assert.equal(finalView.items.length, 20);
 });
 
-test('TitleContext injects MM-DD / flat workspace prefix, skips inline inputs, and cleans up', async () => {
+test('TitleContext injects only an MM-DD date prefix, skips inline inputs, and cleans up', async () => {
   const createdMs = new Date(2026, 2, 9, 14, 0, 0).getTime(); // 03-09
   assert.equal(formatDatePrefix(createdMs), '03-09');
   assert.equal(formatDatePrefix(0), '');
@@ -244,7 +244,7 @@ test('TitleContext injects MM-DD / flat workspace prefix, skips inline inputs, a
 
   assert.equal(groupedTitle.getAttribute('data-dsh-pui-title-prefix'), '03-09');
   assert.equal(renamingRow.querySelector('[data-dsh-pui-title-prefix]'), null);
-  assert.equal(flatTitle.getAttribute('data-dsh-pui-title-prefix'), '03-09 Awesome Project');
+  assert.equal(flatTitle.getAttribute('data-dsh-pui-title-prefix'), '03-09');
 
   enhancer.dispose();
   assert.equal(dom.window.document.querySelector('[data-dsh-pui-title-prefix]'), null);
@@ -300,6 +300,15 @@ test('ProjectLimit clamps groups with Show more toggle and expands DSH overflow 
   const moreBtn = doc.querySelector('[data-testid="dsh-pui-limit-more"]');
   assert.ok(moreBtn);
   assert.match(moreBtn.textContent, /3/);
+
+  // Active/running rows beyond limit must stay visible (exempt from limit)
+  const a4 = doc.querySelector('[data-row-key="session:a4"]');
+  a4.setAttribute('aria-current', 'page');
+  enhancer.sync();
+  assert.equal(a4.getAttribute('data-dsh-pui-limit-hidden'), null);
+  assert.match(moreBtn.textContent, /2/);
+  a4.removeAttribute('aria-current');
+  enhancer.sync();
 
   moreBtn.click();
   await flushMicrotasks();

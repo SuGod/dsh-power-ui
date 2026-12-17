@@ -679,8 +679,9 @@ html[data-dsh-pui-sb-hide-spinner='true'] .dsh-pui-run-item[data-dsh-pui-sb-runn
   padding: 10px 12px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 12px);
-  background: var(--dsw-alias-bg-elevated, var(--dsw-alias-bg-card));
-  box-shadow: var(--dsw-elevation-floating, 0 8px 24px rgba(0, 0, 0, 0.16));
+  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-1));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 24px rgba(0, 0, 0, 0.16));
   color: var(--dsw-alias-label-primary);
   pointer-events: none;
   display: flex;
@@ -756,8 +757,11 @@ html[data-dsh-pui-sb-hide-spinner='true'] .dsh-pui-run-item[data-dsh-pui-sb-runn
   }
 }
 
-/* --- Layout Overrides (Turn outline, Pin overview, Hide idle voice) --- */
-html[data-dsh-pui-keep-outline='true'] [data-conversation-content] :is([data-turn-navigator], div:has(> * > * > button[data-index][aria-describedby])) {
+/* --- Layout Overrides (Turn outline, Pin overview) --- */
+/* DSH 0.3.0-rc.3 TurnNavigator has no data-* anchor: its DOM is div.slot > nav >
+   div.scroller > div.marks > button[data-index][aria-describedby].  The old
+   data-turn-navigator / three-hop selectors matched nothing. */
+html[data-dsh-pui-keep-outline='true'] [data-conversation-content] nav:has(> div > div > button[data-index][aria-describedby]) {
   display: block !important;
   visibility: visible !important;
   pointer-events: auto !important;
@@ -774,10 +778,16 @@ html[data-dsh-pui-keep-outline='true'] [data-conversation-content] :is([data-tur
   html[data-dsh-pui-pin-overview='true'] [data-conversation-content]:not([data-conversation-variant='embedded']) [data-session-panel='docked'] {
     width: clamp(220px, 28vw, 320px) !important;
   }
-}
 
-html[data-dsh-pui-hide-voice='true'] [data-composer-card] [data-slot='conversation.input.activity']:not(:has([data-voice-activity])) {
-  display: none !important;
+  /* The rc.3 panel defines these three variables directly on its probe and
+     panel elements, so inheriting overridden values from the ancestor does
+     not reach the calculations.  Both elements expose stable data attrs. */
+  html[data-dsh-pui-pin-overview='true'] [data-conversation-content]:not([data-conversation-variant='embedded']) [data-session-panel-probe],
+  html[data-dsh-pui-pin-overview='true'] [data-conversation-content]:not([data-conversation-variant='embedded']) [data-session-panel] {
+    --panel-clear: 24px !important;
+    --panel-edge: 8px !important;
+    --panel-min-width: 220px !important;
+  }
 }
 
 /* --- Overview Header Pin Button --- */
@@ -828,7 +838,7 @@ html[data-dsh-pui-hide-voice='true'] [data-composer-card] [data-slot='conversati
   padding: 2px 4px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
   border-radius: 999px;
-  background: var(--dsw-alias-bg-card, var(--dsw-alias-bg-elevated, transparent));
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1, transparent));
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
@@ -931,10 +941,11 @@ body[data-ds-dark-theme] .dsh-pui-git-tag[data-tone='warn'] {
   max-height: 320px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 1px solid var(--dsw-alias-border-l1, var(--dsw-alias-border-l2));
   border-radius: var(--dsw-radius-lg, 12px);
-  background: var(--dsw-alias-bg-elevated, var(--dsw-alias-bg-card));
-  box-shadow: var(--dsw-elevation-floating, 0 10px 28px rgba(0, 0, 0, 0.2));
+  background: var(--dsw-menu-surface-fill, var(--dsw-alias-bg-layer-1));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  box-shadow: var(--dsw-elevation-prominent, var(--dsw-elevation-panel, 0 10px 28px rgba(0, 0, 0, 0.2)));
   color: var(--dsw-alias-label-primary);
   overflow: hidden;
 }
@@ -1055,6 +1066,173 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
   flex: none;
   font-size: 11px;
   color: var(--dsw-alias-brand-primary, #4D6BFE);
+}
+
+.dsh-pui-effort-settings-note {
+  margin: 4px 16px 8px;
+  padding: 0 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-row {
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.dsh-pui-effort-settings .dsh-pui-row-text {
+  gap: 2px;
+  padding-right: 8px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-row-title {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-row-desc {
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-subdrawer {
+  gap: 8px;
+  padding: 6px 0 10px 8px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-subrow {
+  gap: 4px 10px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-submeta {
+  flex-basis: 180px;
+  gap: 0;
+}
+
+.dsh-pui-effort-settings .dsh-pui-subtitle {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-pui-effort-settings .dsh-pui-subdesc {
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dsh-pui-effort-subtitle {
+  margin: 10px 16px 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.dsh-pui-effort-color {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  cursor: pointer;
+}
+
+.dsh-pui-effort-glyph {
+  width: 72px;
+  height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.dsh-pui-effort-glyph:disabled {
+  opacity: 0.45;
+}
+
+.dsh-pui-effort-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 16px 8px;
+}
+
+.dsh-pui-effort-preview {
+  margin: 14px 16px 16px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-settings-card-fill, transparent));
+}
+
+.dsh-pui-effort-preview-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.dsh-pui-effort-preview-caption {
+  margin: 2px 0 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The demo reuses the real .dsh-pui-ces-* slider DOM and animation CSS. */
+.dsh-pui-effort-demo {
+  position: relative;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-settings-card-fill));
+}
+
+.dsh-pui-effort-demo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.dsh-pui-effort-demo-value {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dsh-pui-effort-demo-stage {
+  position: relative;
+  padding: 8px 0 4px;
+}
+
+.dsh-pui-effort-demo-stage .dsh-pui-ces-slider-root {
+  pointer-events: none;
+}
+
+.dsh-pui-effort-demo-range {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 8px;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dsh-pui-effort-demo-range:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

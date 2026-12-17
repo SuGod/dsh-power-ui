@@ -3,41 +3,38 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import * as esbuild from 'esbuild';
 import { JSDOM } from 'jsdom';
 
 import { createDshBridge } from '../src/client/bridge.ts';
+import { RUNTIME_CSS } from '../src/client/enhancers/global-styles.ts';
 import { createLayoutOverridesEnhancer } from '../src/client/enhancers/layout-overrides.ts';
 import { createClientStore } from '../src/client/store.ts';
 import { DEFAULT_SETTINGS } from '../src/shared/settings.ts';
+import { PLUGIN_VERSION } from '../src/shared/version.ts';
 
 function flushMicrotasks() {
   return new Promise((resolve) => setTimeout(resolve, 10));
 }
 
-test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and cleans up cleanly', async () => {
+test('layoutOverrides manages root attributes, keepOverviewOpen sync/async transitions, and cleans up cleanly', async () => {
   const dom = new JSDOM(`
     <!doctype html>
     <html>
       <body>
         <button id="dsh-session-panel-toggle-s1" aria-expanded="false"></button>
-        <button id="dsh-session-panel-toggle-s2" aria-expanded="false"></button>
       </body>
     </html>
   `);
   const doc = dom.window.document;
   const root = doc.documentElement;
   const t1 = doc.getElementById('dsh-session-panel-toggle-s1');
-  const t2 = doc.getElementById('dsh-session-panel-toggle-s2');
 
   let t1Clicks = 0;
   let t2Clicks = 0;
   t1.addEventListener('click', () => {
     t1Clicks += 1;
     t1.setAttribute('aria-expanded', t1.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
-  });
-  t2.addEventListener('click', () => {
-    t2Clicks += 1;
-    t2.setAttribute('aria-expanded', t2.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
   });
 
   const store = createClientStore({}, { skipInitialFetch: true });
@@ -46,7 +43,6 @@ test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and
     keepTurnOutline: true,
     keepOverviewOpen: true,
     pinOverview: true,
-    composerHideVoiceButton: true,
   });
 
   const bridge = createDshBridge();
@@ -64,7 +60,6 @@ test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and
 
   assert.equal(root.getAttribute('data-dsh-pui-keep-outline'), 'true');
   assert.equal(root.getAttribute('data-dsh-pui-pin-overview'), 'true');
-  assert.equal(root.getAttribute('data-dsh-pui-hide-voice'), 'true');
   assert.equal(t2Clicks, 0);
 
   // User manually opens s1's overview panel
@@ -72,7 +67,7 @@ test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and
   await flushMicrotasks();
   assert.equal(t1.getAttribute('aria-expanded'), 'true');
 
-  // Switching to s2 automatically clicks s2's collapsed toggle to preserve open state
+  // Switch bridge to s2 BEFORE s2's toggle exists in DOM (real React async render race)
   bridge.setSessionsSnapshot({
     phase: 'ready',
     ids: ['s1', 's2'],
@@ -82,6 +77,18 @@ test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and
     },
   });
   await flushMicrotasks();
+
+  // Mount #dsh-session-panel-toggle-s2 asynchronously -> enhancer must still restore open state!
+  const t2 = doc.createElement('button');
+  t2.id = 'dsh-session-panel-toggle-s2';
+  t2.setAttribute('aria-expanded', 'false');
+  t2.addEventListener('click', () => {
+    t2Clicks += 1;
+    t2.setAttribute('aria-expanded', t2.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+  });
+  doc.body.appendChild(t2);
+  await flushMicrotasks();
+
   assert.equal(t2Clicks, 1);
   assert.equal(t2.getAttribute('aria-expanded'), 'true');
 
@@ -106,16 +113,52 @@ test('layoutOverrides manages root attributes, keepOverviewOpen transitions, and
   enhancer.dispose();
   assert.equal(root.getAttribute('data-dsh-pui-keep-outline'), null);
   assert.equal(root.getAttribute('data-dsh-pui-pin-overview'), null);
-  assert.equal(root.getAttribute('data-dsh-pui-hide-voice'), null);
   bridge.dispose();
   store.dispose();
 });
 
-test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockProbe), renders ComposerGitBar, and disposes cleanly', async () => {
+test('global runtime CSS uses valid DSH elevation/layer tokens and effort-slider internals stay clean', () => {
+  assert.doesNotMatch(RUNTIME_CSS, /var\(--dsw-alias-bg-elevated,\s*var\(--dsw-alias-bg-card\)\)/);
+  assert.match(RUNTIME_CSS, /--dsw-alias-bg-layer-1/);
+  assert.match(RUNTIME_CSS, /--dsw-elevation-panel/);
+
+  const built = esbuild.buildSync({
+    entryPoints: [path.resolve('src/client/effort-slider.ts')],
+    write: false,
+    bundle: true,
+    format: 'cjs',
+    platform: 'browser',
+    target: 'es2022',
+    external: ['react', 'react-dom'],
+  });
+  const mod = { exports: {} };
+  const fn = new Function('require', 'module', 'exports', built.outputFiles[0].text);
+  fn(
+    (id) => {
+      if (id === 'react') return { createElement: () => null };
+      if (id === 'react-dom') return { createPortal: (n) => n };
+      throw new Error(`Unexpected require: ${id}`);
+    },
+    mod,
+    mod.exports,
+  );
+  const { effortSliderInternals } = mod.exports;
+
+  assert.equal(typeof effortSliderInternals.energyFor, 'function');
+  assert.equal(effortSliderInternals.energyFor(0), 0);
+  assert.equal(effortSliderInternals.energyFor(1), 1);
+  assert.equal(effortSliderInternals.detentTargetIndex(1.4, 1, 4, effortSliderInternals.DETENT_THIRD), 2);
+  assert.equal(effortSliderInternals.detentTargetIndex(1.2, 1, 4, effortSliderInternals.DETENT_THIRD), 1);
+  assert.equal('installSettingsUi' in effortSliderInternals, false);
+  assert.equal('openSettingsPanel' in effortSliderInternals, false);
+  assert.doesNotMatch(effortSliderInternals.CSS, /右键滑条|dsh-pui-ces-set|dsh-pui-ces-hint/);
+});
+
+test('dist/client.js registers Phase 3 slots, toggles EffortSlider on enabled=false, mounts RunningGroup on flat list-area, and disposes cleanly', async () => {
   const clientCode = readFileSync(path.resolve('dist/client.js'), 'utf8');
   const dom = new JSDOM(
     `<!doctype html><html><body>
-      <div data-sidebar-workspace-header="true"></div>
+      <div data-sidebar-list-area="true"><div data-row-key="session:s1">S1</div></div>
       <div id="composer-wrap"><div data-composer-card="true"></div></div>
     </body></html>`,
     { url: 'http://127.0.0.1:3000/' },
@@ -134,9 +177,13 @@ test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockPro
     pinOverview: false,
     composerGitBar: true,
     sidebarRunningGroup: true,
+    effortEffectMeteor: true,
+    effortEffectDepth: true,
+    effortEffectTwinkle: true,
+    effortEffectBurst: true,
   };
   dom.window.__DSH_POWER_UI_BOOT__ = {
-    version: '1.0.0',
+    version: PLUGIN_VERSION,
     settings: serverSettings,
   };
 
@@ -217,6 +264,17 @@ test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockPro
         return () => activeRegistrations.delete(`${options.name}:${options.id}`);
       },
     },
+    inject(services, cb) {
+      if (services.includes('modelDirectories')) {
+        return cb({
+          slots: ctxMock.slots,
+          sessions: {},
+          modelDirectories: { directoryFor: () => null },
+          remote: {},
+        });
+      }
+      return () => {};
+    },
   };
 
   const disposePlugin = pluginExports.apply(ctxMock);
@@ -228,6 +286,39 @@ test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockPro
     activeRegistrations.has('conversation.session.header.utilities:dsh-power-ui-overview-pin'),
     true,
   );
+  assert.equal(activeRegistrations.has('conversation.input.right:codex-effort-slider'), true);
+
+  // RunningGroup falls back cleanly to [data-sidebar-list-area] when no workspace header exists
+  const runMount = doc.querySelector('[data-dsh-pui-running-group-mount="true"]');
+  assert.ok(runMount);
+  assert.equal(runMount.parentElement?.getAttribute('data-sidebar-list-area'), 'true');
+
+  // Inspect SettingsSection -> EffortSliderDemo VDOM for energy/twinkle/meteor/burst structure
+  const walkVdom = (node, out = []) => {
+    if (!node || typeof node === 'boolean') return out;
+    if (Array.isArray(node)) {
+      node.forEach((n) => walkVdom(n, out));
+      return out;
+    }
+    if (typeof node === 'object') {
+      out.push(node);
+      if (typeof node.type === 'function') {
+        walkVdom(node.type({ ...(node.props ?? {}), children: node.children }), out);
+      } else if (node.children) {
+        walkVdom(node.children, out);
+      }
+    }
+    return out;
+  };
+  stateIdx = 0;
+  states.clear();
+  const settingsNodes = walkVdom(activeRegistrations.get('settings.section:dsh-power-ui').component({}));
+  const demoRoot = settingsNodes.find((n) => n.props?.['data-testid'] === 'dsh-pui-effort-demo-root');
+  assert.ok(demoRoot);
+  assert.equal(demoRoot.props['data-energy'], '1');
+  assert.equal(demoRoot.props['data-twinkle'], '1');
+  assert.ok(settingsNodes.some((n) => n.props?.['data-dsh-pui-ces-part'] === 'meteor'));
+  assert.ok(settingsNodes.some((n) => n.props?.className === 'dsh-pui-ces-burst'));
 
   // Verify OverviewPinButton toggles pinOverview -> sets html[data-dsh-pui-pin-overview="true"]
   const pinEntry = activeRegistrations.get(
@@ -248,6 +339,25 @@ test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockPro
   assert.equal(doc.documentElement.getAttribute('data-dsh-pui-pin-overview'), 'true');
   const pinBtnNodeAfter = renderVNode(pinEntry.component({ sessionId: 's1' }));
   assert.equal(pinBtnNodeAfter.props['aria-pressed'], 'true');
+
+  // Verify disabling Power UI via settings switch tears down EffortSlider slot & style too
+  stateIdx = 0;
+  const enabledSwitch = settingsNodes.find((n) => n.props?.['data-testid'] === 'dsh-pui-switch-enabled');
+  assert.ok(enabledSwitch);
+  enabledSwitch.props.onClick();
+  await flushMicrotasks();
+  assert.equal(activeRegistrations.has('conversation.input.right:codex-effort-slider'), false);
+  assert.equal(doc.head.querySelector('style[data-dsh-pui-style="effort-slider"]'), null);
+  stateIdx = 0;
+  states.clear();
+  const settingsNodesDisabled = walkVdom(activeRegistrations.get('settings.section:dsh-power-ui').component({}));
+  const enabledSwitch2 = settingsNodesDisabled.find((n) => n.props?.['data-testid'] === 'dsh-pui-switch-enabled');
+  assert.ok(enabledSwitch2);
+  assert.equal(String(enabledSwitch2.props['aria-checked']), 'false');
+  enabledSwitch2.props.onClick();
+  await flushMicrotasks();
+  assert.equal(activeRegistrations.has('conversation.input.right:codex-effort-slider'), true);
+  assert.ok(doc.head.querySelector('style[data-dsh-pui-style="effort-slider"]'));
 
   // Verify ComposerDockProbe accepts DSH hooks without crashing and exposes GitBar mount when path resolves
   const dockEntry = activeRegistrations.get('conversation.composer.dock:dsh-power-ui-composer-probe');
@@ -280,6 +390,7 @@ test('dist/client.js registers Phase 3 slots (OverviewPinButton, ComposerDockPro
   assert.equal(doc.documentElement.getAttribute('data-dsh-pui-pin-overview'), null);
   assert.equal(doc.head.querySelector('style[data-dsh-pui-style="runtime"]'), null);
   assert.equal(doc.head.querySelector('style[data-dsh-pui-style="settings"]'), null);
+  assert.equal(doc.head.querySelector('style[data-dsh-pui-style="effort-slider"]'), null);
   assert.equal(doc.querySelector('[data-dsh-pui-git-bar-mount]'), null);
   assert.equal(doc.querySelector('[data-dsh-pui-running-group-mount]'), null);
 });

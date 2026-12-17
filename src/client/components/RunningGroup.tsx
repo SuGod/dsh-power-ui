@@ -23,10 +23,14 @@ import type { ClientStore } from '../store.ts';
 
 export const MONITOR_HEIGHT_STORAGE_KEY = 'dsh.power-ui.monitorHeight';
 const MOUNT_ATTR = 'data-dsh-pui-running-group-mount';
-const MIN_LIST_HEIGHT = 84;
-const DEFAULT_LIST_HEIGHT = 176;
-const MAX_LIST_HEIGHT = 420;
+const MIN_LIST_HEIGHT = 88;
+const DEFAULT_LIST_HEIGHT = 212;
 const RAIL_MIN_WIDTH = 120;
+
+function getMaxListHeight(): number {
+  const vh = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 800;
+  return Math.max(240, Math.round(vh * 0.45));
+}
 
 export interface RunningGroupEnhancer {
   sync(): void;
@@ -40,7 +44,7 @@ function readStoredMonitorHeight(): number | null {
     if (!raw) return null;
     const num = Number(raw);
     if (!Number.isFinite(num) || num < MIN_LIST_HEIGHT) return null;
-    return Math.min(MAX_LIST_HEIGHT, Math.round(num));
+    return Math.min(getMaxListHeight(), Math.round(num));
   } catch {
     return null;
   }
@@ -176,7 +180,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
       if (persist) writeStoredMonitorHeight(null);
       return;
     }
-    const clamped = Math.max(MIN_LIST_HEIGHT, Math.min(MAX_LIST_HEIGHT, Math.round(next)));
+    const clamped = Math.max(MIN_LIST_HEIGHT, Math.min(getMaxListHeight(), Math.round(next)));
     setListMaxHeight(clamped);
     if (persist) writeStoredMonitorHeight(clamped);
   }, []);
@@ -194,7 +198,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
       const onMove = (ev: MouseEvent | PointerEvent) => {
         latestH = Math.max(
           MIN_LIST_HEIGHT,
-          Math.min(MAX_LIST_HEIGHT, Math.round(startH + (ev.clientY - startY))),
+          Math.min(getMaxListHeight(), Math.round(startH + (ev.clientY - startY))),
         );
         setListMaxHeight(latestH);
       };
@@ -496,7 +500,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
             aria-orientation="horizontal"
             aria-label={store.t('monitor.resizeAria')}
             aria-valuemin={MIN_LIST_HEIGHT}
-            aria-valuemax={MAX_LIST_HEIGHT}
+            aria-valuemax={getMaxListHeight()}
             aria-valuenow={listMaxHeight}
             title={store.t('monitor.resizeTip')}
             data-testid="dsh-pui-running-resize"
@@ -578,12 +582,14 @@ export function createRunningGroupEnhancer({
     }
 
     const header = doc.querySelector<HTMLElement>('[data-sidebar-workspace-header]');
-    const parent = header?.parentElement;
-    if (!header || !parent) {
+    const listArea = doc.querySelector<HTMLElement>('[data-sidebar-list-area]');
+    const parent = header?.parentElement ?? listArea;
+    if (!parent) {
       unmountPortal();
       return;
     }
 
+    const anchorNode = header ?? parent.firstElementChild;
     const rect = parent.getBoundingClientRect?.();
     const isRailNarrow = Boolean(rect && rect.width > 0 && rect.width < RAIL_MIN_WIDTH);
     if (isRailNarrow) {
@@ -600,12 +606,16 @@ export function createRunningGroupEnhancer({
       }
     }
 
-    if (!mountContainer || mountContainer.parentElement !== parent || mountContainer.nextElementSibling !== header) {
+    const expectedNext = header ?? (mountContainer?.parentElement === parent ? mountContainer.nextElementSibling : parent.firstElementChild);
+    if (!mountContainer || mountContainer.parentElement !== parent || (header && mountContainer.nextElementSibling !== header)) {
       unmountPortal();
       mountContainer = doc.createElement('div');
       mountContainer.setAttribute(MOUNT_ATTR, 'true');
-      parent.insertBefore(mountContainer, header);
+      parent.insertBefore(mountContainer, anchorNode ?? null);
+    } else if (!header && mountContainer !== parent.firstElementChild) {
+      parent.insertBefore(mountContainer, parent.firstElementChild);
     }
+    void expectedNext;
 
     if (!reactRoot) {
       reactRoot = mountReactRoot(mountContainer);

@@ -17,6 +17,7 @@ import {
   resolveEffectiveSidebarPalette,
 } from '../src/shared/palettes.ts';
 import { DEFAULT_SETTINGS } from '../src/shared/settings.ts';
+import { PLUGIN_VERSION } from '../src/shared/version.ts';
 import { createDshBridge } from '../src/client/bridge.ts';
 import { createGlobalStylesEnhancer, RUNTIME_CSS, RUNTIME_STYLE_NAME } from '../src/client/enhancers/global-styles.ts';
 import { createSidebarBeamEnhancer } from '../src/client/enhancers/sidebar-beam.ts';
@@ -356,7 +357,7 @@ test('dist/client.js registers conversation.input.overlay ComposerBeam SVG fallb
     },
   };
   dom.window.__DSH_POWER_UI_BOOT__ = {
-    version: '1.0.0',
+    version: PLUGIN_VERSION,
     settings: {
       ...DEFAULT_SETTINGS,
       enabled: true,
@@ -463,14 +464,14 @@ test('dist/client.js registers conversation.input.overlay ComposerBeam SVG fallb
 
   const overlayEntry = activeRegistrations.get('conversation.input.overlay:dsh-power-ui-composer-beam');
 
-  const renderPass = () => {
+  const renderPass = (statusOverride) => {
     stateSlotIndex = 0;
     refSlotIndex = 0;
-    const statuses = new Map([['sess-live', { running: true }]]);
+    const statuses = statusOverride ?? new Map([['sess-live', { running: true }]]);
     const sessions = {
       phase: 'ready',
       ids: ['sess-live'],
-      byId: { 'sess-live': { id: 'sess-live', running: true } },
+      byId: { 'sess-live': { id: 'sess-live', running: !statusOverride } },
     };
     const workspaces = { items: [] };
     const tree = overlayEntry.component({
@@ -519,6 +520,13 @@ test('dist/client.js registers conversation.input.overlay ComposerBeam SVG fallb
   assert.equal(canvasNode.props['data-palette'], 'neon');
   assert.equal(canvasNode.props['data-speed'], '150');
   assert.equal(canvasNode.props['data-thickness'], '120');
+
+  // Pending interaction while running=false keeps ComposerWorkingBeam active
+  const waitingNodes = renderPass(
+    new Map([['sess-live', { running: false, pendingInteraction: { kind: 'approval' } }]]),
+  );
+  const waitingCanvas = waitingNodes.find((n) => n.type === 'canvas');
+  assert.equal(waitingCanvas?.props['data-active'], 'true');
 
   // Attach canvas element onto the persistent ref and re-run render pass so effect runs initBeamGl -> fallback=true
   canvasNode.props.ref.current = doc.createElement('canvas');

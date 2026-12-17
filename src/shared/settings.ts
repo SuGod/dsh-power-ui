@@ -3,20 +3,25 @@
  * for `dsh-power-ui` (shared by host store, client store, and node:test suites).
  */
 
-export type LanguageSetting = 'auto' | 'zh-CN' | 'en';
+import { PLUGIN_VERSION, isValidSemver } from './version.ts';
+
+export const SETTINGS_SCHEMA_VERSION = 1;
+
 export type AnimationFps = 15 | 24 | 30 | 45 | 60 | 0;
 export type ComposerBeamPalette = 'gemini' | 'aurora' | 'colorful' | 'neon' | 'accent';
 export type SidebarBeamStyle = 'sweep' | 'pulse-inner' | 'pulse-outside';
 export type SidebarBeamPalette = 'sync' | ComposerBeamPalette;
-export type QuotaHaloWindow = 'auto' | 'weekly' | '5h';
-export type QuotaHaloTone = 'semantic' | 'monochrome';
 export type SidebarProjectLimit = 0 | 1 | 2 | 3 | 4 | 5 | 10 | -1;
-export type SettingsResetGroup = 'effects' | 'sidebar' | 'all';
+
+export type EffortMotionMode = 'fast' | 'smooth' | 'quick' | 'full';
+export type EffortReachedTicks = 'highlight' | 'dim' | 'hidden';
+export type EffortParticleShape = 'dot' | 'diamond' | 'spark' | 'glyph';
+
+export type SettingsResetGroup = 'effects' | 'sidebar' | 'effort' | 'effortAppearance' | 'all';
 
 export interface PowerUiSettings {
   // Base controls
   enabled: boolean;
-  language: LanguageSetting;
 
   // Beams & halos (beams-effects)
   animationFps: AnimationFps;
@@ -24,10 +29,6 @@ export interface PowerUiSettings {
   composerWorkingBeamPalette: ComposerBeamPalette;
   composerWorkingBeamSpeed: number;
   composerWorkingBeamThickness: number;
-  /** Reserved budget/quota extension keys (hidden in UI until a BudgetProvider is attached). */
-  composerQuotaHalo: boolean;
-  composerQuotaHaloWindow: QuotaHaloWindow;
-  composerQuotaHaloTone: QuotaHaloTone;
   sidebarRunningBeam: boolean;
   sidebarRunningBeamStyle: SidebarBeamStyle;
   sidebarRunningBeamPalette: SidebarBeamPalette;
@@ -45,10 +46,26 @@ export interface PowerUiSettings {
   keepOverviewOpen: boolean;
   pinOverview: boolean;
   composerGitBar: boolean;
-  composerHideVoiceButton: boolean;
+
+  // Reasoning effort slider
+  effortMotion: EffortMotionMode;
+  effortCarryEffort: boolean;
+  effortShowOff: boolean;
+  effortWheelTrack: boolean;
+  effortReachedTicks: EffortReachedTicks;
+  effortComposerBar: boolean;
+  effortCustomPalette: boolean;
+  effortStartColor: string;
+  effortMidColor: string;
+  effortEndColor: string;
+  effortParticleShape: EffortParticleShape;
+  effortParticleGlyph: string;
+  effortEffectMeteor: boolean;
+  effortEffectDepth: boolean;
+  effortEffectTwinkle: boolean;
+  effortEffectBurst: boolean;
 }
 
-export const LANGUAGE_OPTIONS = ['auto', 'zh-CN', 'en'] as const satisfies readonly LanguageSetting[];
 export const ANIMATION_FPS_OPTIONS = [15, 24, 30, 45, 60, 0] as const satisfies readonly AnimationFps[];
 export const COMPOSER_BEAM_PALETTES = [
   'gemini',
@@ -70,8 +87,6 @@ export const SIDEBAR_BEAM_PALETTES = [
   'neon',
   'accent',
 ] as const satisfies readonly SidebarBeamPalette[];
-export const QUOTA_HALO_WINDOWS = ['auto', 'weekly', '5h'] as const satisfies readonly QuotaHaloWindow[];
-export const QUOTA_HALO_TONES = ['semantic', 'monochrome'] as const satisfies readonly QuotaHaloTone[];
 export const SIDEBAR_PROJECT_LIMIT_OPTIONS = [
   0,
   1,
@@ -83,22 +98,36 @@ export const SIDEBAR_PROJECT_LIMIT_OPTIONS = [
   -1,
 ] as const satisfies readonly SidebarProjectLimit[];
 
+export const EFFORT_MOTION_OPTIONS = [
+  'fast',
+  'smooth',
+  'quick',
+  'full',
+] as const satisfies readonly EffortMotionMode[];
+export const EFFORT_REACHED_TICKS_OPTIONS = [
+  'highlight',
+  'dim',
+  'hidden',
+] as const satisfies readonly EffortReachedTicks[];
+export const EFFORT_PARTICLE_SHAPES = [
+  'dot',
+  'diamond',
+  'spark',
+  'glyph',
+] as const satisfies readonly EffortParticleShape[];
+
 export const BEAM_SCALE_MIN = 25;
 export const BEAM_SCALE_MAX = 200;
 export const BEAM_SCALE_STEP = 5;
 
 export const DEFAULT_SETTINGS: Readonly<PowerUiSettings> = Object.freeze({
   enabled: true,
-  language: 'auto',
 
   animationFps: 0,
   composerWorkingBeam: false,
   composerWorkingBeamPalette: 'gemini',
   composerWorkingBeamSpeed: 100,
   composerWorkingBeamThickness: 100,
-  composerQuotaHalo: false,
-  composerQuotaHaloWindow: 'auto',
-  composerQuotaHaloTone: 'semantic',
   sidebarRunningBeam: false,
   sidebarRunningBeamStyle: 'sweep',
   sidebarRunningBeamPalette: 'sync',
@@ -115,7 +144,23 @@ export const DEFAULT_SETTINGS: Readonly<PowerUiSettings> = Object.freeze({
   keepOverviewOpen: true,
   pinOverview: false,
   composerGitBar: false,
-  composerHideVoiceButton: false,
+
+  effortMotion: 'full',
+  effortCarryEffort: true,
+  effortShowOff: false,
+  effortWheelTrack: false,
+  effortReachedTicks: 'hidden',
+  effortComposerBar: true,
+  effortCustomPalette: false,
+  effortStartColor: '#4d93f8',
+  effortMidColor: '#9333ea',
+  effortEndColor: '#4c1d95',
+  effortParticleShape: 'dot',
+  effortParticleGlyph: '✦',
+  effortEffectMeteor: false,
+  effortEffectDepth: false,
+  effortEffectTwinkle: false,
+  effortEffectBurst: false,
 });
 
 export const BEAMS_EFFECTS_RESET_KEYS = [
@@ -124,9 +169,6 @@ export const BEAMS_EFFECTS_RESET_KEYS = [
   'composerWorkingBeamPalette',
   'composerWorkingBeamSpeed',
   'composerWorkingBeamThickness',
-  'composerQuotaHalo',
-  'composerQuotaHaloWindow',
-  'composerQuotaHaloTone',
   'sidebarRunningBeam',
   'sidebarRunningBeamStyle',
   'sidebarRunningBeamPalette',
@@ -145,10 +187,34 @@ export const BEAMS_SIDEBAR_RESET_KEYS = [
   'keepOverviewOpen',
   'pinOverview',
   'composerGitBar',
-  'composerHideVoiceButton',
+] as const satisfies readonly (keyof PowerUiSettings)[];
+
+export const EFFORT_SLIDER_APPEARANCE_RESET_KEYS = [
+  'effortCustomPalette',
+  'effortReachedTicks',
+  'effortComposerBar',
+  'effortStartColor',
+  'effortMidColor',
+  'effortEndColor',
+  'effortParticleShape',
+  'effortParticleGlyph',
+  'effortEffectMeteor',
+  'effortEffectDepth',
+  'effortEffectTwinkle',
+  'effortEffectBurst',
+] as const satisfies readonly (keyof PowerUiSettings)[];
+
+export const EFFORT_SLIDER_RESET_KEYS = [
+  'effortMotion',
+  'effortCarryEffort',
+  'effortShowOff',
+  'effortWheelTrack',
+  ...EFFORT_SLIDER_APPEARANCE_RESET_KEYS,
 ] as const satisfies readonly (keyof PowerUiSettings)[];
 
 export const ALL_SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as readonly (keyof PowerUiSettings)[];
+
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -162,6 +228,26 @@ function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+function normalizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : fallback;
+}
+
+/** Normalizes a custom particle glyph to a single grapheme cluster (falling back cleanly on blank input). */
+export function normalizeEffortGlyph(value: unknown, fallback = DEFAULT_SETTINGS.effortParticleGlyph): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  const capped = trimmed.slice(0, 32);
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const first = new Intl.Segmenter().segment(capped)[Symbol.iterator]().next().value;
+    if (first?.segment) return first.segment;
+  }
+  const firstCodePoint = Array.from(capped)[0];
+  return firstCodePoint || fallback;
+}
+
 /** Clamps beam speed/thickness percentages into the integer [25, 200] interval. */
 export function clampBeamScale(value: unknown, fallback = 100): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -171,7 +257,6 @@ export function clampBeamScale(value: unknown, fallback = 100): number {
 }
 
 function normalizeComposerPalette(value: unknown): ComposerBeamPalette {
-  // Without an external BudgetProvider, legacy 'quota' gracefully falls back to 'gemini'.
   if (value === 'quota') return DEFAULT_SETTINGS.composerWorkingBeamPalette;
   return isOneOf(value, COMPOSER_BEAM_PALETTES) ? value : DEFAULT_SETTINGS.composerWorkingBeamPalette;
 }
@@ -190,7 +275,6 @@ export function normalizeSettings(input: unknown): PowerUiSettings {
 
   return {
     enabled: normalizeBoolean(raw.enabled, DEFAULT_SETTINGS.enabled),
-    language: isOneOf(raw.language, LANGUAGE_OPTIONS) ? raw.language : DEFAULT_SETTINGS.language,
 
     animationFps: isOneOf(raw.animationFps, ANIMATION_FPS_OPTIONS)
       ? raw.animationFps
@@ -205,13 +289,6 @@ export function normalizeSettings(input: unknown): PowerUiSettings {
       raw.composerWorkingBeamThickness,
       DEFAULT_SETTINGS.composerWorkingBeamThickness,
     ),
-    composerQuotaHalo: normalizeBoolean(raw.composerQuotaHalo, DEFAULT_SETTINGS.composerQuotaHalo),
-    composerQuotaHaloWindow: isOneOf(raw.composerQuotaHaloWindow, QUOTA_HALO_WINDOWS)
-      ? raw.composerQuotaHaloWindow
-      : DEFAULT_SETTINGS.composerQuotaHaloWindow,
-    composerQuotaHaloTone: isOneOf(raw.composerQuotaHaloTone, QUOTA_HALO_TONES)
-      ? raw.composerQuotaHaloTone
-      : DEFAULT_SETTINGS.composerQuotaHaloTone,
     sidebarRunningBeam: normalizeBoolean(raw.sidebarRunningBeam, DEFAULT_SETTINGS.sidebarRunningBeam),
     sidebarRunningBeamStyle: isOneOf(raw.sidebarRunningBeamStyle, SIDEBAR_BEAM_STYLES)
       ? raw.sidebarRunningBeamStyle
@@ -244,10 +321,29 @@ export function normalizeSettings(input: unknown): PowerUiSettings {
     keepOverviewOpen: normalizeBoolean(raw.keepOverviewOpen, DEFAULT_SETTINGS.keepOverviewOpen),
     pinOverview: normalizeBoolean(raw.pinOverview, DEFAULT_SETTINGS.pinOverview),
     composerGitBar: normalizeBoolean(raw.composerGitBar, DEFAULT_SETTINGS.composerGitBar),
-    composerHideVoiceButton: normalizeBoolean(
-      raw.composerHideVoiceButton,
-      DEFAULT_SETTINGS.composerHideVoiceButton,
-    ),
+
+    effortMotion: isOneOf(raw.effortMotion, EFFORT_MOTION_OPTIONS)
+      ? raw.effortMotion
+      : DEFAULT_SETTINGS.effortMotion,
+    effortCarryEffort: normalizeBoolean(raw.effortCarryEffort, DEFAULT_SETTINGS.effortCarryEffort),
+    effortShowOff: normalizeBoolean(raw.effortShowOff, DEFAULT_SETTINGS.effortShowOff),
+    effortWheelTrack: normalizeBoolean(raw.effortWheelTrack, DEFAULT_SETTINGS.effortWheelTrack),
+    effortReachedTicks: isOneOf(raw.effortReachedTicks, EFFORT_REACHED_TICKS_OPTIONS)
+      ? raw.effortReachedTicks
+      : DEFAULT_SETTINGS.effortReachedTicks,
+    effortComposerBar: normalizeBoolean(raw.effortComposerBar, DEFAULT_SETTINGS.effortComposerBar),
+    effortCustomPalette: normalizeBoolean(raw.effortCustomPalette, DEFAULT_SETTINGS.effortCustomPalette),
+    effortStartColor: normalizeHexColor(raw.effortStartColor, DEFAULT_SETTINGS.effortStartColor),
+    effortMidColor: normalizeHexColor(raw.effortMidColor, DEFAULT_SETTINGS.effortMidColor),
+    effortEndColor: normalizeHexColor(raw.effortEndColor, DEFAULT_SETTINGS.effortEndColor),
+    effortParticleShape: isOneOf(raw.effortParticleShape, EFFORT_PARTICLE_SHAPES)
+      ? raw.effortParticleShape
+      : DEFAULT_SETTINGS.effortParticleShape,
+    effortParticleGlyph: normalizeEffortGlyph(raw.effortParticleGlyph, DEFAULT_SETTINGS.effortParticleGlyph),
+    effortEffectMeteor: normalizeBoolean(raw.effortEffectMeteor, DEFAULT_SETTINGS.effortEffectMeteor),
+    effortEffectDepth: normalizeBoolean(raw.effortEffectDepth, DEFAULT_SETTINGS.effortEffectDepth),
+    effortEffectTwinkle: normalizeBoolean(raw.effortEffectTwinkle, DEFAULT_SETTINGS.effortEffectTwinkle),
+    effortEffectBurst: normalizeBoolean(raw.effortEffectBurst, DEFAULT_SETTINGS.effortEffectBurst),
   };
 }
 
@@ -266,7 +362,7 @@ export function mergeSettingsPatch(current: PowerUiSettings, patch: unknown): Po
     // Validate candidate against a baseline where current[key] differs only if candidate is valid:
     const probed = normalizeSettings({ ...DEFAULT_SETTINGS, [key]: candidate });
     const defaultVal = DEFAULT_SETTINGS[key];
-    const isExplicitDefault =
+    const isExplicitValidDefault =
       candidate === defaultVal ||
       (key === 'composerWorkingBeamPalette' && candidate === 'quota') ||
       (key === 'sidebarRunningBeamPalette' && candidate === 'quota') ||
@@ -274,20 +370,31 @@ export function mergeSettingsPatch(current: PowerUiSettings, patch: unknown): Po
         Number.isFinite(candidate) &&
         (key === 'composerWorkingBeamSpeed' ||
           key === 'composerWorkingBeamThickness' ||
-          key === 'sidebarRunningBeamSpeed'));
-    if (probed[key] !== defaultVal || isExplicitDefault) {
+          key === 'sidebarRunningBeamSpeed')) ||
+      ((key === 'effortStartColor' || key === 'effortMidColor' || key === 'effortEndColor') &&
+        typeof candidate === 'string' &&
+        HEX_COLOR_RE.test(candidate.trim())) ||
+      (key === 'effortParticleGlyph' && typeof candidate === 'string' && candidate.trim().length > 0);
+    if (probed[key] !== defaultVal || isExplicitValidDefault) {
       merged[key] = probed[key];
     }
   }
   return normalizeSettings(merged);
 }
 
-/** Resets either `effects`, `sidebar`, or `all` settings back to `DEFAULT_SETTINGS`. */
+/** Resets a named settings group (`effects`, `sidebar`, `effort`, `effortAppearance`, or `all`) back to defaults. */
 export function resetSettingsGroup(current: PowerUiSettings, group: SettingsResetGroup): PowerUiSettings {
   if (group === 'all') {
     return { ...DEFAULT_SETTINGS };
   }
-  const keys = group === 'effects' ? BEAMS_EFFECTS_RESET_KEYS : BEAMS_SIDEBAR_RESET_KEYS;
+  const keys =
+    group === 'effects'
+      ? BEAMS_EFFECTS_RESET_KEYS
+      : group === 'sidebar'
+        ? BEAMS_SIDEBAR_RESET_KEYS
+        : group === 'effortAppearance'
+          ? EFFORT_SLIDER_APPEARANCE_RESET_KEYS
+          : EFFORT_SLIDER_RESET_KEYS;
   const next: Record<string, unknown> = { ...normalizeSettings(current) };
   for (const key of keys) {
     next[key] = DEFAULT_SETTINGS[key];
@@ -295,11 +402,161 @@ export function resetSettingsGroup(current: PowerUiSettings, group: SettingsRese
   return normalizeSettings(next);
 }
 
+const LEGACY_EFFORT_KEY_MAP: Readonly<Record<string, keyof PowerUiSettings>> = {
+  motion: 'effortMotion',
+  carryEffort: 'effortCarryEffort',
+  showOff: 'effortShowOff',
+  wheelTrack: 'effortWheelTrack',
+  reachedTicks: 'effortReachedTicks',
+  composerBar: 'effortComposerBar',
+  customPalette: 'effortCustomPalette',
+  startColor: 'effortStartColor',
+  midColor: 'effortMidColor',
+  endColor: 'effortEndColor',
+  particleShape: 'effortParticleShape',
+  particleGlyph: 'effortParticleGlyph',
+  effectMeteor: 'effortEffectMeteor',
+  effectDepth: 'effortEffectDepth',
+  effectTwinkle: 'effortEffectTwinkle',
+  effectBurst: 'effortEffectBurst',
+};
+
+/**
+ * Extracts and validates legacy effort-slider settings from `localStorage['dsh-power-ui.settings']`
+ * into a `Partial<PowerUiSettings>` patch for one-time migration into the unified host store.
+ */
+export function extractLegacyEffortPatch(raw: unknown): Partial<PowerUiSettings> | null {
+  if (!isPlainRecord(raw)) return null;
+  const candidate: Record<string, unknown> = {};
+  let hasAny = false;
+  for (const [legacyKey, targetKey] of Object.entries(LEGACY_EFFORT_KEY_MAP)) {
+    if (Object.hasOwn(raw, legacyKey)) {
+      candidate[targetKey] = raw[legacyKey];
+      hasAny = true;
+    }
+  }
+  if (!hasAny) return null;
+  const normalized = mergeSettingsPatch({ ...DEFAULT_SETTINGS }, candidate);
+  const patch: Record<string, unknown> = {};
+  for (const targetKey of Object.keys(candidate) as Array<keyof PowerUiSettings>) {
+    patch[targetKey] = normalized[targetKey];
+  }
+  return patch as Partial<PowerUiSettings>;
+}
+
 /** Fail-open JSON parser for persisted settings files or localStorage cache. */
 export function parseSettingsJson(raw: string): PowerUiSettings {
   try {
-    return normalizeSettings(JSON.parse(raw));
+    return migratePersistedSettings(JSON.parse(raw)).settings;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
+}
+
+export interface SettingsMigrationResult {
+  readonly settings: PowerUiSettings;
+  readonly schemaVersion: number;
+  readonly previousSchemaVersion: number;
+  readonly previousPluginVersion: string | null;
+  readonly migrated: boolean;
+  readonly downgradedFromFutureSchema: boolean;
+}
+
+const REMOVED_LEGACY_KEYS = [
+  'language',
+  'composerQuotaHalo',
+  'composerQuotaHaloWindow',
+  'composerQuotaHaloTone',
+  'composerHideVoiceButton',
+] as const;
+
+/**
+ * Migrates a persisted settings document (either unversioned schema-0 JSON or versioned JSON
+ * containing `$schemaVersion` / `$pluginVersion`) onto the current `SETTINGS_SCHEMA_VERSION`.
+ * Preserves unknown future keys from breaking valid fields while stripping retired keys cleanly.
+ */
+export function migratePersistedSettings(
+  rawInput: unknown,
+  baseline: PowerUiSettings = DEFAULT_SETTINGS,
+): SettingsMigrationResult {
+  if (!isPlainRecord(rawInput)) {
+    return {
+      settings: normalizeSettings(baseline),
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      previousSchemaVersion: 0,
+      previousPluginVersion: null,
+      migrated: false,
+      downgradedFromFutureSchema: false,
+    };
+  }
+
+  // Support both flat (`{ $schemaVersion, ...settings }`) and envelope (`{ schemaVersion, settings: { ... } }`) shapes.
+  const nestedSettings = isPlainRecord(rawInput.settings) ? rawInput.settings : null;
+  const sourceRecord: Record<string, unknown> = nestedSettings ? { ...nestedSettings } : { ...rawInput };
+
+  const rawSchema =
+    typeof rawInput.$schemaVersion === 'number' && Number.isInteger(rawInput.$schemaVersion) && rawInput.$schemaVersion >= 0
+      ? rawInput.$schemaVersion
+      : typeof rawInput.schemaVersion === 'number' && Number.isInteger(rawInput.schemaVersion) && rawInput.schemaVersion >= 0
+        ? rawInput.schemaVersion
+        : 0;
+
+  const rawPluginVer =
+    typeof rawInput.$pluginVersion === 'string' && isValidSemver(rawInput.$pluginVersion)
+      ? rawInput.$pluginVersion.trim()
+      : typeof rawInput.pluginVersion === 'string' && isValidSemver(rawInput.pluginVersion)
+        ? rawInput.pluginVersion.trim()
+        : null;
+
+  let migrated = rawSchema < SETTINGS_SCHEMA_VERSION || nestedSettings !== null;
+
+  // Step 0 -> 1: Extract any unprefixed legacy effort keys, retire removed keys, normalize `'quota'` palettes.
+  if (rawSchema < 1) {
+    const legacyEffort = extractLegacyEffortPatch(sourceRecord);
+    if (legacyEffort) {
+      for (const [k, v] of Object.entries(legacyEffort)) {
+        if (!Object.hasOwn(sourceRecord, k)) {
+          sourceRecord[k] = v;
+        }
+      }
+      migrated = true;
+    }
+    for (const retiredKey of REMOVED_LEGACY_KEYS) {
+      if (Object.hasOwn(sourceRecord, retiredKey)) {
+        delete sourceRecord[retiredKey];
+        migrated = true;
+      }
+    }
+    if (sourceRecord.composerWorkingBeamPalette === 'quota' || sourceRecord.sidebarRunningBeamPalette === 'quota') {
+      migrated = true;
+    }
+  }
+
+  const normalized = mergeSettingsPatch(baseline, sourceRecord);
+
+  return {
+    settings: normalized,
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
+    previousSchemaVersion: rawSchema,
+    previousPluginVersion: rawPluginVer,
+    migrated,
+    downgradedFromFutureSchema: rawSchema > SETTINGS_SCHEMA_VERSION,
+  };
+}
+
+export interface PersistedSettingsDocument extends PowerUiSettings {
+  readonly $schemaVersion: number;
+  readonly $pluginVersion: string;
+}
+
+/** Formats a normalized settings snapshot with version metadata for atomic disk persistence. */
+export function serializeSettingsDocument(
+  settings: PowerUiSettings,
+  pluginVersion = PLUGIN_VERSION,
+): PersistedSettingsDocument {
+  return {
+    $schemaVersion: SETTINGS_SCHEMA_VERSION,
+    $pluginVersion: pluginVersion,
+    ...normalizeSettings(settings),
+  };
 }

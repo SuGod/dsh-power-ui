@@ -1,6 +1,7 @@
 # DSH 插件开发规范 (`dsh-power-ui` 专项)
 
 > 本规范提炼并对齐自实机安装版 DeepSeek Harness (`0.3.0-rc.2`) 内置官方规范 (`@deepseek-ai/dsh-agent-preset/skills/dsh-doc/`、`@deepseek-ai/dsh-client-modules`、`@deepseek-ai/dsh-client-ui-settings*`、`@deepseek-ai/dsh-client-ui-primitives` 源码)，为 **`dsh-power-ui`** 的权威开发契约。
+> **2026-12-17 注**：本文来自 0.3.0-rc.2 安装版；本机已在 `0.3.0-rc.3` 实测，增量源码核对与锚点修正见 [rc3-feature-audit.md](rc3-feature-audit.md)。
 
 ---
 
@@ -12,7 +13,6 @@
 {
   "name": "dsh-power-ui",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "icon": "./icon.svg",
   "engines": {
@@ -31,6 +31,7 @@
     "locale/*.json",
     "docs",
     "icon.svg",
+    "CHANGELOG.md",
     "README.md"
   ],
   "dsh": {
@@ -44,6 +45,8 @@
   }
 }
 ```
+
+- **公开发布不设 `"private": true`**：为支持标准 `.tgz` Release 产物、未来 npm 注册表更新（`update: 'registry'`）以及 DSH 自定义插件市场（`dsh-plugin-market-generator` 会跳过 `"private": true` 的包并识别 `vX.Y.Z` 标签），发布清单位不声明 `"private": true`，并附带 `repository`、`homepage` 与 `CHANGELOG.md`。
 
 - **`engines.dsh`**：遵循官方 `dsh-version.md` 规范，以目标运行版 `^0.3.0-rc.2` 为下界（保留预发布后缀）；声明 `engines.dsh` 后，Cordis 按其精确匹配版本。
 - **不声明运行时宿主 npm 依赖**：不把 `@deepseek-ai/*` 写入 `dependencies`；编译期类型检查可放 `devDependencies`（或本地类型声明），避免独立链接安装时 Node ESM 向上解析失败。

@@ -2,7 +2,7 @@
  * Native DSH Settings section for `dsh-power-ui` (`settings.section`, `id: 'dsh-power-ui'`).
  */
 
-import React, { useEffect, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { getPaletteSwatch, resolveEffectiveSidebarPalette } from '../../shared/palettes.ts';
 import {
   ANIMATION_FPS_OPTIONS,
@@ -13,8 +13,10 @@ import {
   type SidebarBeamPalette,
   type SidebarBeamStyle,
 } from '../../shared/settings.ts';
+import { DSH_ENGINE_RANGE, sanitizeHttpsUrl } from '../../shared/version.ts';
 import type { SettingsSectionOwnerProps } from '../dsh-contracts.d.ts';
 import type { ClientStore } from '../store.ts';
+import { EffortSliderSettings } from './EffortSliderSettings.tsx';
 import {
   BeamStagePreview,
   Button,
@@ -54,7 +56,9 @@ export function SettingsSection({
   store,
 }: SettingsSectionOwnerProps & { store: ClientStore }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const { settings, error, beamPreview, sidebarBeamPreview } = snapshot;
+  const { settings, error, beamPreview, sidebarBeamPreview, version, schemaVersion, checkingUpdate, updateCheck } =
+    snapshot;
+  const [copiedUpgrade, setCopiedUpgrade] = useState(false);
   const t = store.t;
 
   // Automatically clear transient live previews whenever the Settings view closes or unmounts.
@@ -63,6 +67,12 @@ export function SettingsSection({
       store.clearPreviews();
     };
   }, [store]);
+
+  useEffect(() => {
+    if (!copiedUpgrade) return;
+    const timer = window.setTimeout(() => setCopiedUpgrade(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedUpgrade]);
 
   const composerPaletteItems = COMPOSER_BEAM_PALETTES.map((key) => ({
     value: key,
@@ -128,24 +138,6 @@ export function SettingsSection({
               ariaLabel={t('base.enabled.title')}
               testId="dsh-pui-switch-enabled"
               onChange={(enabled) => void store.update({ enabled })}
-            />
-          }
-        />
-        <SettingRow
-          title={t('base.language.title')}
-          description={t('base.language.desc')}
-          testId="dsh-pui-row-language"
-          control={
-            <SelectMenu
-              value={settings.language}
-              ariaLabel={t('base.language.title')}
-              testId="dsh-pui-select-language"
-              options={[
-                { value: 'auto', label: t('base.language.auto') },
-                { value: 'zh-CN', label: t('base.language.zh') },
-                { value: 'en', label: t('base.language.en') },
-              ]}
-              onChange={(language) => void store.update({ language })}
             />
           }
         />
@@ -508,24 +500,109 @@ export function SettingsSection({
                 />
               }
             />
-
-            <SettingRow
-              title={t('sidebar.composerHideVoiceButton.title')}
-              description={t('sidebar.composerHideVoiceButton.desc')}
-              testId="dsh-pui-row-composerHideVoiceButton"
-              control={
-                <Switch
-                  checked={settings.composerHideVoiceButton}
-                  ariaLabel={t('sidebar.composerHideVoiceButton.title')}
-                  onChange={(composerHideVoiceButton) =>
-                    void store.update({ composerHideVoiceButton })
-                  }
-                />
-              }
-            />
           </SectionGroup>
+
+          <EffortSliderSettings store={store} />
         </>
       ) : null}
+
+      <SectionGroup title={t('version.group')}>
+        <SettingRow
+          title={t('version.current.title', { version })}
+          description={t('version.current.desc', {
+            engine: DSH_ENGINE_RANGE,
+            schema: schemaVersion,
+          })}
+          testId="dsh-pui-row-version"
+          control={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={checkingUpdate}
+              testId="dsh-pui-btn-check-updates"
+              onClick={() => void store.checkForUpdates()}
+            >
+              {checkingUpdate ? t('version.check.checking') : t('version.check.button')}
+            </Button>
+          }
+        >
+          {updateCheck ? (
+            <div className="dsh-pui-version-status" data-testid="dsh-pui-version-status" role="status">
+              {updateCheck.ok && !updateCheck.updateAvailable ? (
+                <div className="dsh-pui-version-status-row">
+                  <span>{t('version.check.upToDate', { version: updateCheck.currentVersion })}</span>
+                  <a
+                    className="dsh-pui-version-link"
+                    href={sanitizeHttpsUrl(updateCheck.releaseUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('version.check.openRelease')}
+                  </a>
+                </div>
+              ) : updateCheck.ok && updateCheck.updateAvailable && updateCheck.latestVersion ? (
+                <>
+                  <div className="dsh-pui-version-status-row">
+                    <span>
+                      {t('version.check.available', {
+                        latest: updateCheck.latestVersion,
+                        version: updateCheck.currentVersion,
+                      })}
+                    </span>
+                    <a
+                      className="dsh-pui-version-link"
+                      href={sanitizeHttpsUrl(updateCheck.releaseUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t('version.check.openRelease')}
+                    </a>
+                  </div>
+                  <div>{t('version.check.upgradeHint', { latest: updateCheck.latestVersion })}</div>
+                  {updateCheck.cliUpgradeCommand ? (
+                    <>
+                      <code className="dsh-pui-version-code">{updateCheck.cliUpgradeCommand}</code>
+                      <div className="dsh-pui-version-status-row">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          testId="dsh-pui-btn-copy-upgrade"
+                          onClick={() => {
+                            try {
+                              void window.navigator?.clipboard?.writeText(updateCheck.cliUpgradeCommand ?? '');
+                              setCopiedUpgrade(true);
+                            } catch {
+                              // Ignore clipboard restrictions inside sandboxed frames.
+                            }
+                          }}
+                        >
+                          {copiedUpgrade ? t('version.check.copied') : t('version.check.copyCli')}
+                        </Button>
+                      </div>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <div className="dsh-pui-version-status-row">
+                  <span>
+                    {t('version.check.error', {
+                      detail: updateCheck.error ?? updateCheck.code,
+                    })}
+                  </span>
+                  <a
+                    className="dsh-pui-version-link"
+                    href={sanitizeHttpsUrl(updateCheck.releaseUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('version.check.releasesLink')}
+                  </a>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </SettingRow>
+      </SectionGroup>
     </SettingsPage>
   );
 }

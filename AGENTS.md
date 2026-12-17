@@ -1,7 +1,7 @@
 # AGENTS.md — `dsh-power-ui`
 
-> Repository for the **`dsh-power-ui`** DeepSeek Harness (DSH) plugin (`v0.3.0-rc.2+`).  
-> Scope: **Motion & Beams (`流光与动效`)**, **Sidebar & Layout (`侧栏与布局`)**, and a **DSH-native Settings page**. Multi-account switching and unrelated `agy-powertools` modules are permanently out of scope.
+> Repository for the **`dsh-power-ui`** DeepSeek Harness (DSH) plugin (`v0.3.0-rc.2+`; verified on `0.3.0-rc.3`).
+> Scope: **Motion & Beams (`流光与动效`)**, **Sidebar & Layout (`侧栏与布局`)**, the **Codex Effort Slider (`推理等级滑条`)**, and a **DSH-native Settings page**. Multi-account switching and unrelated `agy-powertools` modules are permanently out of scope.
 
 ## Context Pointers
 
@@ -9,8 +9,10 @@ Read the disclosed doc matching your task before editing or generating code:
 
 - **DSH plugin manifest, display metadata, Cordis lifecycle, slots, and native Settings CSS parity**: read [docs/dsh-plugin-spec.md](docs/dsh-plugin-spec.md) before writing `package.json`, `cordis.patch.yml`, `src/host/*`, `src/client/*`, `locale/*`, `icon.svg`, or Settings UI.
 - **TypeScript, CSS prefixing, WebGL/Observer disposal, fail-open rules, and test gates**: read [docs/coding-standards.md](docs/coding-standards.md) before writing source files or tests.
-- **Architecture, module boundaries, and phased plan**: read [docs/development-plan.md](docs/development-plan.md) when planning or implementing features (`ComposerBeam`, `SidebarBeam`, `RunningGroup`, `TitleContext`, `ProjectLimit`, `TaskbarBadge`, `LayoutOverrides`, `ComposerGitBar`, `SettingsSection`).
+- **Architecture, module boundaries, and phased plan**: read [docs/development-plan.md](docs/development-plan.md) when planning or implementing features (`ComposerBeam`, `SidebarBeam`, `RunningGroup`, `TitleContext`, `ProjectLimit`, `TaskbarBadge`, `LayoutOverrides`, `ComposerGitBar`, `SettingsSection`, `EffortSlider`).
 - **Feature parity decisions (`composerQuotaHalo` / `sidebarProjectLimit`)**: read [docs/evaluation-report.md](docs/evaluation-report.md) before altering quota-halo or project-limit behavior.
+- **DSH 0.3.0-rc.3 anchor audit**: read [docs/rc3-feature-audit.md](docs/rc3-feature-audit.md) for the live-verified selectors and remaining candidate removals.
+- **Versioning, schema migrations & release automation**: read [docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md) and [CHANGELOG.md](CHANGELOG.md) before bumping versions, changing persisted schema fields, or releasing bundles.
 
 ## Hard Guardrails
 

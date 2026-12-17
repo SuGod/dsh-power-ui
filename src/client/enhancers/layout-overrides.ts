@@ -2,7 +2,6 @@
  * Layout overrides enhancer:
  * - `keepTurnOutline`: root `data-dsh-pui-keep-outline="true"`
  * - `pinOverview`: root `data-dsh-pui-pin-overview="true"`
- * - `composerHideVoiceButton`: root `data-dsh-pui-hide-voice="true"`
  * - `keepOverviewOpen`: preserves open Session panel across conversation switches in narrow windows
  *   via `#dsh-session-panel-toggle-<sessionId>` without overriding explicit user close actions.
  */
@@ -17,7 +16,6 @@ export interface LayoutOverridesEnhancer {
 
 const OUTLINE_ATTR = 'data-dsh-pui-keep-outline';
 const PIN_OVERVIEW_ATTR = 'data-dsh-pui-pin-overview';
-const HIDE_VOICE_ATTR = 'data-dsh-pui-hide-voice';
 
 function toggleRootAttr(root: Element | null, attr: string, active: boolean): void {
   if (!root) return;
@@ -60,6 +58,7 @@ export function createLayoutOverridesEnhancer({
   let disposed = false;
   let lastSessionId = '';
   let lastOpenState = false;
+  let pendingRestoreSessionId = '';
   let followScheduled = false;
   let observer: MutationObserver | null = null;
   const appliedForSession = new Set<string>();
@@ -68,18 +67,27 @@ export function createLayoutOverridesEnhancer({
     const root = doc?.documentElement ?? null;
     toggleRootAttr(root, OUTLINE_ATTR, false);
     toggleRootAttr(root, PIN_OVERVIEW_ATTR, false);
-    toggleRootAttr(root, HIDE_VOICE_ATTR, false);
   }
 
   function tryRestorePanelForSession(sessionId: string): void {
-    if (disposed || !doc || !sessionId) return;
+    if (disposed || !doc || !sessionId) {
+      pendingRestoreSessionId = '';
+      return;
+    }
     const { settings } = store.getSnapshot();
-    if (!settings.enabled || !settings.keepOverviewOpen) return;
-    if (!lastOpenState || appliedForSession.has(sessionId)) return;
+    if (!settings.enabled || !settings.keepOverviewOpen || !lastOpenState || appliedForSession.has(sessionId)) {
+      pendingRestoreSessionId = '';
+      return;
+    }
 
     const toggle = getToggleButtonForSession(doc, sessionId);
-    if (!toggle) return;
+    if (!toggle) {
+      // Wait for async React mount of `#dsh-session-panel-toggle-<sessionId>` without clobbering `lastOpenState`.
+      pendingRestoreSessionId = sessionId;
+      return;
+    }
 
+    pendingRestoreSessionId = '';
     appliedForSession.add(sessionId);
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
     const visiblePanel = doc.querySelector<HTMLElement>('[data-session-panel]');
@@ -100,11 +108,11 @@ export function createLayoutOverridesEnhancer({
 
     toggleRootAttr(root, OUTLINE_ATTR, Boolean(active && settings.keepTurnOutline));
     toggleRootAttr(root, PIN_OVERVIEW_ATTR, Boolean(active && settings.pinOverview));
-    toggleRootAttr(root, HIDE_VOICE_ATTR, Boolean(active && settings.composerHideVoiceButton));
 
     if (!active || !settings.keepOverviewOpen) {
       lastSessionId = bridge.getSnapshot().mainSessionId ?? '';
       lastOpenState = lastSessionId ? isPanelCurrentlyOpen(doc, lastSessionId) : false;
+      pendingRestoreSessionId = '';
       appliedForSession.clear();
       return;
     }
@@ -113,14 +121,15 @@ export function createLayoutOverridesEnhancer({
     if (!currentSessionId) return;
 
     if (currentSessionId !== lastSessionId) {
-      // Transitioning from previous session to a new session: capture carry state
       if (lastSessionId) {
         appliedForSession.delete(currentSessionId);
       }
       lastSessionId = currentSessionId;
+      pendingRestoreSessionId = lastOpenState ? currentSessionId : '';
+      tryRestorePanelForSession(currentSessionId);
+    } else if (pendingRestoreSessionId === currentSessionId) {
       tryRestorePanelForSession(currentSessionId);
     } else {
-      // Same session: track live open state when panel is present
       const currentOpen = isPanelCurrentlyOpen(doc, currentSessionId);
       if (currentOpen || getToggleButtonForSession(doc, currentSessionId)) {
         lastOpenState = currentOpen;
@@ -149,6 +158,7 @@ export function createLayoutOverridesEnhancer({
     const prevExpanded = btn.getAttribute('aria-expanded') === 'true';
     lastSessionId = sid;
     lastOpenState = !prevExpanded;
+    pendingRestoreSessionId = '';
     appliedForSession.add(sid);
   };
 
@@ -187,6 +197,7 @@ export function createLayoutOverridesEnhancer({
       unsubBridge();
       observer?.disconnect();
       observer = null;
+      pendingRestoreSessionId = '';
       appliedForSession.clear();
       clearRootAttrs();
     },

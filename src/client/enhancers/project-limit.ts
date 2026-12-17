@@ -4,6 +4,7 @@
  * without modifying DSH internals. Restores everything cleanly when set to 0 or disposed.
  */
 
+import type { DshBridge } from '../bridge.ts';
 import type { ClientStore } from '../store.ts';
 
 export interface ProjectLimitEnhancer {
@@ -15,11 +16,41 @@ const HIDDEN_ATTR = 'data-dsh-pui-limit-hidden';
 const MORE_BTN_ATTR = 'data-dsh-pui-limit-more';
 const EXPANDED_BY_LIMIT_ATTR = 'data-dsh-pui-auto-expanded';
 
+function isExemptFromLimit(row: HTMLElement, bridge?: DshBridge): boolean {
+  if (row.getAttribute('aria-current') === 'page' || row.getAttribute('aria-selected') === 'true') {
+    return true;
+  }
+  if (row.getAttribute('data-dsh-pui-sb-running') === 'true') {
+    return true;
+  }
+  if (row.querySelector('[data-state="ongoing"], [data-state="warning"]')) {
+    return true;
+  }
+  const key = row.getAttribute('data-row-key');
+  if (bridge && key && key.startsWith('session:')) {
+    const rec = bridge.getSnapshot().sessionsById.get(key.slice('session:'.length));
+    if (rec) {
+      if (
+        rec.isMainView ||
+        rec.status.running ||
+        rec.status.waiting ||
+        rec.status.completionUnread ||
+        rec.status.activeSubagentCount > 0
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function createProjectLimitEnhancer({
   store,
+  bridge,
   doc = typeof document !== 'undefined' ? document : undefined,
 }: {
   store: ClientStore;
+  bridge?: DshBridge;
   doc?: Document;
 }): ProjectLimitEnhancer {
   let disposed = false;
@@ -107,15 +138,22 @@ export function createProjectLimitEnhancer({
       }
 
       const expanded = userExpandedGroups.has(groupKey);
-      const hiddenCount = Math.max(0, sessionRows.length - limit);
+      let hiddenCount = 0;
 
       sessionRows.forEach((row, index) => {
-        if (!expanded && index >= limit) {
+        if (!expanded && index >= limit && !isExemptFromLimit(row, bridge)) {
           row.setAttribute(HIDDEN_ATTR, 'true');
+          hiddenCount += 1;
         } else {
           row.removeAttribute(HIDDEN_ATTR);
         }
       });
+
+      if (hiddenCount === 0 && !expanded) {
+        container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
+        restoreNativeOverflow(nativeOverflowBtn);
+        continue;
+      }
 
       // Suppress duplicate native DSH overflow button when our own toggle controls expansion
       if (nativeOverflowBtn && !expanded) {
@@ -137,11 +175,11 @@ export function createProjectLimitEnhancer({
             userExpandedGroups.delete(groupKey);
           } else {
             userExpandedGroups.add(groupKey);
-            if (
-              nativeOverflowBtn &&
-              nativeOverflowBtn.getAttribute('aria-expanded') === 'false'
-            ) {
-              nativeOverflowBtn.click();
+            const liveNativeBtn = [...container.children].find((el): el is HTMLElement =>
+              el.matches?.('button[data-row-key^="overflow:"]'),
+            );
+            if (liveNativeBtn && liveNativeBtn.getAttribute('aria-expanded') === 'false') {
+              liveNativeBtn.click();
             }
           }
           sync();
@@ -184,6 +222,7 @@ export function createProjectLimitEnhancer({
   }
 
   const unsub = store.subscribe(scheduleSync);
+  const unsubBridge = bridge?.subscribe(scheduleSync);
   const MutationObserverCtor =
     doc?.defaultView?.MutationObserver ??
     (typeof MutationObserver === 'function' ? MutationObserver : undefined);
@@ -222,6 +261,7 @@ export function createProjectLimitEnhancer({
       if (disposed) return;
       disposed = true;
       unsub();
+      unsubBridge?.();
       observer?.disconnect();
       observer = null;
       userExpandedGroups.clear();

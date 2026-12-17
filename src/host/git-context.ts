@@ -683,7 +683,7 @@ export async function switchWorkspaceBranch(
   const cwd = listed.gitRootPath!;
   let res = await execGit(cwd, ['-c', 'core.quotepath=false', 'switch', '--', targetName]);
   if (!res.ok && /not a git command|unknown subcommand/i.test(res.stderr)) {
-    res = await execGit(cwd, ['-c', 'core.quotepath=false', 'checkout', targetName]);
+    res = await execGit(cwd, ['-c', 'core.quotepath=false', 'checkout', '--', targetName]);
   }
   if (!res.ok) {
     const conflict =
@@ -743,7 +743,12 @@ export async function openWorkspaceFolder(
   targetPath = '',
   { spawnOpen = defaultSpawnOpen }: { spawnOpen?: SpawnOpenFn } = {},
 ): Promise<OpenFolderResponse> {
-  const cleaned = String(targetPath || '').trim();
+  const rawPath = typeof targetPath === 'string' ? targetPath : '';
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(rawPath)) {
+    return { ok: false, code: 'INVALID_PATH', error: 'Path contains control characters' };
+  }
+  const cleaned = rawPath.trim();
   if (!cleaned) {
     return { ok: false, code: 'MISSING_PATH', error: 'Missing path' };
   }

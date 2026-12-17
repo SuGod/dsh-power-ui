@@ -231,6 +231,24 @@ test('real temporary git repository & worktree inspection, single-flight dedupe,
     await handler(deniedCall.req, deniedCall.res, { principal: { kind: 'anonymous' } });
     const deniedRes = await deniedCall.done;
     assert.equal(deniedRes.status, 403);
+
+    // 404 on missing workspace / non-repo branches & 409 on worktree-occupied branch switch
+    const missingBranches = createMockHttpPair({
+      method: 'GET',
+      url: `/__pui/git/branches?path=${encodeURIComponent(path.join(root, 'nope'))}`,
+    });
+    await handler(missingBranches.req, missingBranches.res, ownerPeer);
+    assert.equal((await missingBranches.done).status, 404);
+
+    const occupiedSwitch = createMockHttpPair({
+      method: 'POST',
+      url: '/__pui/git/switch',
+      body: { path: repoDir, branch: 'wt/branch-c' },
+    });
+    await handler(occupiedSwitch.req, occupiedSwitch.res, ownerPeer);
+    const occupiedSwitchRes = await occupiedSwitch.done;
+    assert.equal(occupiedSwitchRes.status, 409);
+    assert.equal(occupiedSwitchRes.json.code, 'CHECKED_OUT_IN_WORKTREE');
   } finally {
     clearGitContextCache();
     rmSync(root, { recursive: true, force: true });
@@ -250,6 +268,10 @@ test('openWorkspaceFolder validates directories and uses shell-free launcher', a
     const notDir = await openWorkspaceFolder(filePath);
     assert.equal(notDir.ok, false);
     assert.equal(notDir.code, 'NOT_A_DIRECTORY');
+
+    const ctrlChar = await openWorkspaceFolder(`${root}\u0007`);
+    assert.equal(ctrlChar.ok, false);
+    assert.equal(ctrlChar.code, 'INVALID_PATH');
 
     const launched = [];
     const okRes = await openWorkspaceFolder(root, {

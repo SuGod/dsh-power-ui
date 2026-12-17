@@ -6,6 +6,11 @@
 import React from 'react';
 import { createDshBridge } from './bridge.ts';
 import {
+  applyEffortSlider,
+  bindEffortSliderStore,
+  effortSliderInject,
+} from './effort-slider.ts';
+import {
   createComposerOverlaySlotComponent,
   createComposerPreviewFallback,
 } from './components/ComposerBeam.tsx';
@@ -66,6 +71,76 @@ export function apply(ctx: ClientContextLike): () => void {
     const store = createClientStore(ctx);
     disposables.push(() => store.dispose());
 
+    bindEffortSliderStore(store);
+    disposables.push(() => bindEffortSliderStore(null));
+
+    let effortReadyCtx: ClientContextLike | null = null;
+    let disposeEffortSlider: (() => void) | null = null;
+
+    const cleanupEffort = () => {
+      if (disposeEffortSlider) {
+        try {
+          disposeEffortSlider();
+        } catch {
+          // Ignore effort-slider teardown errors.
+        }
+        disposeEffortSlider = null;
+      }
+    };
+
+    const syncEffortSlider = () => {
+      const { settings } = store.getSnapshot();
+      if (settings.enabled && effortReadyCtx) {
+        if (!disposeEffortSlider) {
+          try {
+            disposeEffortSlider = applyEffortSlider(effortReadyCtx, store);
+          } catch (err) {
+            try {
+              console.warn('[dsh-power-ui] effort slider apply error (fail-open):', err);
+            } catch {
+              // Ignore console errors.
+            }
+          }
+        }
+      } else {
+        cleanupEffort();
+      }
+    };
+
+    if (typeof ctx.inject === 'function') {
+      try {
+        const offEffortInject = ctx.inject([...effortSliderInject], (subCtx) => {
+          effortReadyCtx = subCtx;
+          syncEffortSlider();
+          return () => {
+            effortReadyCtx = null;
+            cleanupEffort();
+          };
+        });
+        if (typeof offEffortInject === 'function') {
+          disposables.push(offEffortInject);
+        }
+      } catch (err) {
+        try {
+          console.warn('[dsh-power-ui] effort slider inject error (fail-open):', err);
+        } catch {
+          // Ignore console errors.
+        }
+      }
+    } else if (
+      typeof (ctx as unknown as { modelDirectories?: { directoryFor?: unknown } }).modelDirectories
+        ?.directoryFor === 'function'
+    ) {
+      effortReadyCtx = ctx;
+      syncEffortSlider();
+    }
+
+    disposables.push(store.subscribe(syncEffortSlider));
+    disposables.push(() => {
+      effortReadyCtx = null;
+      cleanupEffort();
+    });
+
     const bridge = createDshBridge(ctx);
     disposables.push(() => bridge.dispose());
 
@@ -95,7 +170,7 @@ export function apply(ctx: ClientContextLike): () => void {
     const titleContext = createTitleContextEnhancer({ store, bridge });
     disposables.push(() => titleContext.dispose());
 
-    const projectLimit = createProjectLimitEnhancer({ store });
+    const projectLimit = createProjectLimitEnhancer({ store, bridge });
     disposables.push(() => projectLimit.dispose());
 
     const taskbarBadge = createTaskbarBadgeEnhancer({ store, bridge });

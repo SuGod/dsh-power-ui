@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SettingsResetGroup } from '../shared/settings.ts';
 import type { SettingsStore } from './settings-store.ts';
+import { createUpdateChecker, type UpdateCheckerService } from './upgrade.ts';
 
 export const ROUTE_PREFIX = '/__pui';
 const MAX_BODY_BYTES = 256 * 1024;
@@ -25,6 +26,7 @@ export interface GitServiceLike {
 export interface RoutesDeps {
   store: SettingsStore;
   gitService?: GitServiceLike;
+  updateChecker?: UpdateCheckerService;
   requireOwner?: boolean;
 }
 
@@ -65,14 +67,45 @@ async function readBoundedJsonBody(req: IncomingMessage): Promise<unknown> {
 }
 
 function isValidResetGroup(value: unknown): value is SettingsResetGroup {
-  return value === 'effects' || value === 'sidebar' || value === 'all';
+  return (
+    value === 'effects' ||
+    value === 'sidebar' ||
+    value === 'effort' ||
+    value === 'effortAppearance' ||
+    value === 'all'
+  );
+}
+
+function resolveGitHttpStatus(result: unknown): number {
+  if (!isPlainObject(result) || result.ok !== false) return 200;
+  switch (result.code) {
+    case 'MISSING_PATH':
+    case 'INVALID_PATH':
+    case 'INVALID_BRANCH':
+      return 400;
+    case 'WORKSPACE_MISSING':
+    case 'NOT_A_GIT_REPO':
+    case 'BRANCH_NOT_FOUND':
+    case 'PATH_NOT_FOUND':
+    case 'NOT_A_DIRECTORY':
+      return 404;
+    case 'OPERATION_IN_PROGRESS':
+    case 'CHECKED_OUT_IN_WORKTREE':
+    case 'CHECKOUT_CONFLICT':
+      return 409;
+    default:
+      return 500;
+  }
 }
 
 export function createRoutesHandler({
   store,
   gitService,
+  updateChecker,
   requireOwner = false,
 }: RoutesDeps): (req: IncomingMessage, res: ServerResponse, peer?: HostPeerLike) => Promise<void> {
+  const versionService =
+    updateChecker ?? createUpdateChecker({ getMigrationInfo: () => store.getMigrationInfo() });
   return async (req: IncomingMessage, res: ServerResponse, peer?: HostPeerLike): Promise<void> => {
     try {
       if (requireOwner && peer?.principal?.kind !== 'owner') {
@@ -144,7 +177,7 @@ export function createRoutesHandler({
           sendJson(res, 400, {
             ok: false,
             code: 'INVALID_RESET_GROUP',
-            error: 'Body must specify group: "effects" | "sidebar" | "all"',
+            error: 'Body must specify group: "effects" | "sidebar" | "effort" | "effortAppearance" | "all"',
           });
           return;
         }
@@ -154,12 +187,40 @@ export function createRoutesHandler({
         return;
       }
 
+      if (pathname === `${ROUTE_PREFIX}/version`) {
+        if (method !== 'GET') {
+          res.setHeader('allow', 'GET');
+          sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: `Unsupported method: ${method}` });
+          return;
+        }
+        sendJson(res, 200, versionService.getLocalInfo());
+        return;
+      }
+
+      if (pathname === `${ROUTE_PREFIX}/version/check`) {
+        if (method !== 'GET') {
+          res.setHeader('allow', 'GET');
+          sendJson(res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED', error: `Unsupported method: ${method}` });
+          return;
+        }
+        const result = await versionService.checkForUpdates();
+        const status = result.ok
+          ? 200
+          : result.code === 'UPDATE_CHECK_TIMEOUT'
+            ? 504
+            : result.code === 'RATE_LIMITED'
+              ? 429
+              : 502;
+        sendJson(res, status, result);
+        return;
+      }
+
       if (pathname.startsWith(`${ROUTE_PREFIX}/git/`)) {
         if (!gitService) {
           sendJson(res, 501, {
             ok: false,
             code: 'GIT_NOT_ENABLED',
-            error: 'Git context endpoints will be enabled in Phase 3',
+            error: 'Git context service is unavailable',
           });
           return;
         }
@@ -183,7 +244,7 @@ export function createRoutesHandler({
             return;
           }
           const result = await gitService.listWorkspaceBranches(targetPath);
-          sendJson(res, 200, result);
+          sendJson(res, resolveGitHttpStatus(result), result);
           return;
         }
 
@@ -204,7 +265,7 @@ export function createRoutesHandler({
             return;
           }
           const result = await gitService.switchWorkspaceBranch(body.path, body.branch);
-          sendJson(res, 200, result);
+          sendJson(res, resolveGitHttpStatus(result), result);
           return;
         }
 
@@ -225,7 +286,7 @@ export function createRoutesHandler({
             return;
           }
           const result = await gitService.openFolder(body.path);
-          sendJson(res, 200, result);
+          sendJson(res, resolveGitHttpStatus(result), result);
           return;
         }
       }

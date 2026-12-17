@@ -1045,7 +1045,8 @@ export function createComposerOverlaySlotComponent({
 
     const { settings, beamPreview } = storeState;
     const featureEnabled = settings.enabled && settings.composerWorkingBeam;
-    const active = featureEnabled && (running || beamPreview);
+    const waiting = pendingInteraction !== undefined;
+    const active = featureEnabled && (running || waiting || beamPreview);
 
     return (
       <>

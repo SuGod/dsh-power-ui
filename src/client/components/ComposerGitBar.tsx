@@ -157,14 +157,23 @@ export async function switchBranch(
 export async function openFolderOnHost(
   targetPath: string,
   { fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {},
-): Promise<void> {
-  if (!targetPath) return;
-  await fetchImpl('/__pui/git/open-folder', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path: targetPath }),
-  });
+): Promise<{ ok: boolean; error?: string }> {
+  if (!targetPath) return { ok: false };
+  try {
+    const res = await fetchImpl('/__pui/git/open-folder', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: targetPath }),
+    });
+    const payload = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    if (!res.ok || payload?.ok === false) {
+      return { ok: false, error: payload?.error };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : undefined };
+  }
 }
 
 function formatBranchDisplay(git: WorkspaceGitContext): string {
@@ -210,7 +219,7 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
     ? bridgeSnap.sessionsById.get(bridgeSnap.mainSessionId)
     : undefined;
   const activePath = activeRecord?.workspacePath ?? activeRecord?.cwd ?? '';
-  const enabled = Boolean(settings.enabled && settings.composerGitBar && activePath);
+  const enabled = Boolean(settings.enabled && settings.composerGitBar && activePath && !activeRecord?.blank);
 
   const refreshContext = useCallback(
     async (force = false) => {
@@ -501,7 +510,14 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
           aria-label={`${folderLabel} — ${store.t('git.openFolder')}`}
           data-testid="dsh-pui-composer-git-folder"
           onClick={() => {
-            if (!git.missing) void openFolderOnHost(git.path, { fetchImpl }).catch(() => {});
+            if (!git.missing) {
+              setErrorMsg('');
+              void openFolderOnHost(git.path, { fetchImpl }).then((res) => {
+                if (!res.ok && mountedRef.current) {
+                  setErrorMsg(res.error ?? store.t('git.openFolderFailed'));
+                }
+              });
+            }
           }}
         >
           {git.isWorktree ? <WorktreeIcon /> : <FolderIcon />}
@@ -557,6 +573,12 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
           ) : null}
           <ChevronDownIcon />
         </button>
+      ) : null}
+
+      {!branchOpen && errorMsg ? (
+        <span className="dsh-pui-git-tag" data-tone="error" role="status" title={errorMsg}>
+          {errorMsg}
+        </span>
       ) : null}
 
       {popoverNode}
@@ -632,7 +654,7 @@ export function createComposerGitBarEnhancer({
     const { settings } = store.getSnapshot();
     const snap = bridge.getSnapshot();
     const record = snap.mainSessionId ? snap.sessionsById.get(snap.mainSessionId) : undefined;
-    const hasPath = Boolean(record?.workspacePath ?? record?.cwd);
+    const hasPath = Boolean((record?.workspacePath ?? record?.cwd) && !record?.blank);
 
     if (!settings.enabled || !settings.composerGitBar || !hasPath) {
       unmountPortal();

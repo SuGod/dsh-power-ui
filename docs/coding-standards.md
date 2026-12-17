@@ -6,7 +6,8 @@
 
 ## 1. 模块边界与目录分工
 
-- **功能边界**：仅包含「流光与动效 (`beams-effects`)」、「侧栏与布局 (`beams-sidebar`)」及为上述两模块服务的最小基座（配置、双语 i18n、Host 路由、DSH 原生设置页）。严禁引入多账号切换、配额爬取、第三方 MCP、外置代理、文档预览或 LLM 请求改写逻辑。
+- **功能边界**：包含「流光与动效 (`beams-effects`)」、「侧栏与布局 (`beams-sidebar`)」、代码移植的 **Codex Effort Slider (`effort-slider.ts`, `EffortSliderSettings.tsx`)** 及最小基座（配置、双语 i18n、Host 路由、DSH 原生设置页）。严禁引入多账号切换、配额爬取、第三方 MCP、外置代理、文档预览或 LLM 请求改写逻辑。
+- **2026-12-17 约定**：`PowerUiSettings` 统一为 37 键（移除 `language`、`composerQuotaHalo*` 与 `composerHideVoiceButton`，并将 Codex Effort Slider 的 16 个状态键并入宿主配置）；设置页全部文案自动跟随 DSH 显示语言 (`en` / `zh-CN`)；`sidebarTitleContext` 只生成 `MM-DD` 日期前缀。Effort Slider 沿用 `dsh-pui-ces-*` 类名前缀、样式标记 `data-dsh-pui-style="effort-slider"`，占用 `conversation.input.right` 槽且受 `enabled` 与嵌套 `ctx.inject` 控制。
 - **三层源码目录结构**：
   - `src/shared/`：纯无副作用 TypeScript（配置类型、默认值与校验、`palettes.ts` 色板纯数学计算、中英字典 `i18n.ts`），同时被 `host`、`client` 与 `node:test` 单测直接复用。
   - `src/host/`：运行于 Node / Electron Main。**只允许使用 Node 内置模块**（`node:fs`, `node:path`, `node:child_process`, `node:url`, `node:http`），禁止任何第三方 runtime npm 依赖。
@@ -21,7 +22,7 @@
   - 宿主 HTTP 路由前缀：`/__pui/`（例如 `/__pui/settings`, `/__pui/git/context`, `/__pui/git/branches`, `/__pui/git/switch`, `/__pui/git/open-folder`）
   - 首屏注入全局变量：`window.__DSH_POWER_UI_BOOT__`
   - 客户端 `localStorage` 键前缀：`dsh.power-ui.*`
-  - HTML 根开关标记：`data-dsh-pui-*`（例如 `data-dsh-pui-sb-style`, `data-dsh-pui-keep-outline`, `data-dsh-pui-pin-overview`, `data-dsh-pui-hide-voice`）
+  - HTML 根开关标记：`data-dsh-pui-*`（例如 `data-dsh-pui-enabled`, `data-dsh-pui-sb-style`, `data-dsh-pui-keep-outline`, `data-dsh-pui-pin-overview`）
   - 注入子节点/Portal 标识：`data-dsh-pui-root="..."`、`data-dsh-pui-style="..."`
   - 所有注入 CSS 类名：`.dsh-pui-*`（严禁裸用 `.card`, `.row`, `.title`, `.btn` 等通用类名防止污染宿主样式）
 - **保留与清晰注释**：

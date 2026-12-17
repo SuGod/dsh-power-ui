@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag matching package.json version (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Verify tag matches package.json version
+        shell: bash
+        run: |
+          TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
+          EXPECTED_VERSION="${TAG_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          echo "Tag: ${TAG_NAME}, package.json version: ${PKG_VERSION}"
+          if [[ "${EXPECTED_VERSION}" != "${PKG_VERSION}" ]]; then
+            echo "::error::Tag ${TAG_NAME} does not match package.json version ${PKG_VERSION}"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Pack and verify release bundle
+        run: npm run pack:release
+
+      - name: Extract changelog notes for current release
+        id: changelog
+        shell: bash
+        run: |
+          TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG_NAME#v}"
+          node -e "
+            const fs = require('node:fs');
+            const text = fs.readFileSync('CHANGELOG.md', 'utf8');
+            const re = new RegExp('## \\\\[(?:v)?' + '${VERSION}'.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## |$)');
+            const m = re.exec(text);
+            fs.writeFileSync('release-notes.md', (m && m[1] ? m[1].trim() : 'Release ${TAG_NAME}') + '\n');
+          "
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: release-notes.md
+          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, '-') }}
+          files: |
+            release/dsh-power-ui-*.tgz
+            release/SHA256SUMS.txt

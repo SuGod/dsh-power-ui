@@ -1,6 +1,6 @@
 /**
  * Sidebar Title Context enhancer:
- * Prepends non-destructive `MM-DD` (and workspace prefix in flat mode) via CSS `::before`
+ * Prepends a non-destructive `MM-DD` creation date via CSS `::before`
  * (`data-dsh-pui-title-prefix`), skipping inline rename inputs and cleaning up completely on disable/dispose.
  */
 
@@ -13,7 +13,6 @@ export interface TitleContextEnhancer {
 }
 
 const PREFIX_ATTR = 'data-dsh-pui-title-prefix';
-const MAX_PROJECT_CHARS = 18;
 
 export function formatDatePrefix(createdAtMs: number): string {
   if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return '';
@@ -22,21 +21,6 @@ export function formatDatePrefix(createdAtMs: number): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${mm}-${dd}`;
-}
-
-function clampWorkspaceLabel(name: string | undefined): string {
-  const trimmed = (name ?? '').trim();
-  if (!trimmed) return '';
-  const chars = Array.from(trimmed);
-  if (chars.length <= MAX_PROJECT_CHARS) return trimmed;
-  return `${chars.slice(0, MAX_PROJECT_CHARS).join('').trimEnd()}…`;
-}
-
-function rowIsInsideWorkspaceGroup(row: HTMLElement): boolean {
-  if (row.closest('[data-row-key^="workspace:"]')) return true;
-  const parent = row.parentElement;
-  if (!parent) return false;
-  return Boolean(parent.querySelector(':scope > [data-row-key^="workspace:"]'));
 }
 
 export function findTitleAnchorElement(row: HTMLElement): HTMLElement | null {
@@ -125,9 +109,7 @@ export function createTitleContextEnhancer({
       const titleEl = findTitleAnchorElement(row);
       if (!titleEl) continue;
 
-      const inWorkspaceGroup = rowIsInsideWorkspaceGroup(row);
-      const wsLabel = !inWorkspaceGroup ? clampWorkspaceLabel(rec.workspaceName) : '';
-      const prefix = wsLabel ? `${dateStr} ${wsLabel}` : dateStr;
+      const prefix = dateStr;
 
       if (titleEl.getAttribute(PREFIX_ATTR) !== prefix) {
         titleEl.setAttribute(PREFIX_ATTR, prefix);

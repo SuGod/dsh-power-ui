@@ -3,8 +3,10 @@
 > **插件命名**：`dsh-power-ui`（DeepSeek Harness 插件包与 Cordis 条目 ID）  
 > **目标形态**：DeepSeek Harness (`DSH`) 插件（仅复刻 `agy-powertools` 的「**流光与动效 (`beams-effects`)**」与「**侧栏与布局 (`beams-sidebar`)**」两大核心模块及 DSH 原生风格设置页）  
 > **参考项目**：`reference/agy-powertools`（v2.20.7，MIT，Antigravity 增强插件，Git 忽略且不提交）  
-> **目标平台实测版本**：`deepseek-harness-pre` v0.3.0-rc.2（Node `24.22.3`，pnpm `11.28.5`，基于 `@deepseek-ai/cordis` 双半边插件体系）  
+> **目标平台实测版本（历史评估时点）**：`deepseek-harness-pre` v0.3.0-rc.2（Node `24.22.3`，pnpm `11.28.5`，基于 `@deepseek-ai/cordis` 双半边插件体系）
 > **配套规范文档**：[AGENTS.md](../AGENTS.md) · [DSH 插件开发规范](dsh-plugin-spec.md) · [代码编写规范](coding-standards.md)
+
+> **文档状态（2026-12-17）**：本报告是 `0.3.0-rc.2` 时点的历史评估基线，不含后来接入的 Codex Effort Slider，也不代表后续的设置收缩（已删除 `language`、标题仅 `MM-DD`）与 rc.3 锚点修复。当前口径见 [rc3-feature-audit.md](rc3-feature-audit.md) 与 [development-plan.md](development-plan.md) §9。
 
 ---
 
@@ -31,7 +33,7 @@
 | ^ | `sidebarRunningBeamPalette` | `'sync' \| 'gemini' \| 'aurora' \| 'colorful' \| 'neon' \| 'accent'` | `'sync'` | 侧栏流光配色（默认同步输入框配色；含 `'quota'` 扩展兼容逻辑） |
 | ^ | `sidebarRunningBeamSpeed` | `25..200` (整数%) | `100` | 侧栏流光与脉冲速度 |
 | ^ | `sidebarHideNativeSpinner` | `boolean` | `true` | 侧栏流光开启时隐藏原生加载旋转指示器 |
-| **侧栏与布局**<br>(`beams-sidebar`) | `sidebarTitleContext` | `boolean` | `false` | 侧栏会话标题前显示 `MM-DD` 创建日期（平铺时附带裁剪项目名） |
+| **侧栏与布局**<br>(`beams-sidebar`) | `sidebarTitleContext` | `boolean` | `false` | 侧栏会话标题前显示 `MM-DD` 创建日期（历史评估；2026-12-17 已改为仅显示 `MM-DD`，不再附带项目名） |
 | ^ | `sidebarRunningGroup` | `boolean` | `false` | 侧栏顶部“进行中会话监控分组” |
 | ^ | `sidebarRunningGroupKeepUnread` | `boolean` | `false` | 在顶部分组保留未读完成/手动标未读的会话 |
 | ^ | `sidebarRunningGroupKeepRead` | `boolean` | `false` | 在顶部分组保留已查看会话（支持逐条移除与清空已读） |

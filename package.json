@@ -1,8 +1,24 @@
 {
   "name": "dsh-power-ui",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Border beams, sidebar running monitor, and workspace layout enhancements for DeepSeek Harness.",
+  "version": "0.1.0",
+  "description": "Border beams, sidebar running monitor, workspace layout enhancements, and reasoning effort slider for DeepSeek Harness.",
+  "author": "SuGod",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SuGod/dsh-power-ui.git"
+  },
+  "homepage": "https://github.com/SuGod/dsh-power-ui#readme",
+  "bugs": {
+    "url": "https://github.com/SuGod/dsh-power-ui/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "power-ui",
+    "border-beam",
+    "reasoning-effort"
+  ],
   "icon": "./icon.svg",
   "license": "MIT",
   "type": "module",
@@ -25,6 +41,7 @@
     "docs/DETAIL.zh.md",
     "docs/preview.svg",
     "icon.svg",
+    "CHANGELOG.md",
     "README.md"
   ],
   "scripts": {
@@ -32,7 +49,9 @@
     "build": "node scripts/build.mjs",
     "audit": "node scripts/audit-bundle.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "npm run typecheck && npm run build && npm run audit && npm test"
+    "check": "npm run typecheck && npm run build && npm run audit && npm test",
+    "release:prepare": "node scripts/release.mjs",
+    "pack:release": "node scripts/release.mjs --pack-only"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

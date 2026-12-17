@@ -113,23 +113,54 @@ async function main() {
   // 6. package.json & cordis.patch.yml validation
   const pkg = JSON.parse(readUtf8('package.json'));
   assert(pkg.name === 'dsh-power-ui', 'package.json name must be dsh-power-ui');
+  assert(
+    typeof pkg.version === 'string' &&
+      /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version),
+    `package.json version must be strict SemVer (got "${String(pkg.version)}")`,
+  );
+  assert(pkg.private !== true, 'package.json must not set "private": true for public DSH release/market compatibility');
   assert(pkg.engines?.dsh === '^0.3.0-rc.2', 'package.json engines.dsh must be ^0.3.0-rc.2');
   assert(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'package.json dsh.bundle.patch mismatch');
   assert(pkg.dsh?.client?.platform === 'web', 'package.json dsh.client.platform must be web');
   assert(pkg.exports?.['.'] === './dist/host.js', 'package.json exports["."] mismatch');
   assert(pkg.exports?.['./client'] === './dist/client.js', 'package.json exports["./client"] mismatch');
   assert(Array.isArray(pkg.files), 'package.json files must be an array');
-  for (const entry of ['dist', 'cordis.patch.yml', 'locale/*.json', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg', 'icon.svg', 'README.md']) {
+  for (const entry of ['dist', 'cordis.patch.yml', 'locale/*.json', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg', 'icon.svg', 'CHANGELOG.md', 'README.md']) {
     assert(pkg.files.includes(entry), `package.json files missing "${entry}"`);
   }
-  for (const requiredPath of ['dist/host.js', 'dist/client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg']) {
+  for (const requiredPath of ['dist/host.js', 'dist/client.js', 'cordis.patch.yml', 'icon.svg', 'CHANGELOG.md', 'README.md', 'docs/DETAIL.md', 'docs/DETAIL.zh.md', 'docs/preview.svg']) {
     assert(existsSync(resolve(ROOT, requiredPath)), `missing required bundle path: ${requiredPath}`);
   }
   const patchText = readUtf8('cordis.patch.yml');
   assert(patchText.includes('id: dsh-power-ui'), 'cordis.patch.yml missing id: dsh-power-ui');
   assert(patchText.includes('name: dsh-power-ui'), 'cordis.patch.yml missing name: dsh-power-ui');
 
-  // 7. locale/*.json and detail files
+  // 7. Single-source-of-truth version synchronization checks
+  const versionModule = await import(pathToFileURL(resolve(ROOT, 'src/shared/version.ts')).href);
+  assert(
+    versionModule.PLUGIN_VERSION === pkg.version,
+    `src/shared/version.ts PLUGIN_VERSION (${versionModule.PLUGIN_VERSION}) != package.json version (${pkg.version})`,
+  );
+  const lock = JSON.parse(readUtf8('package-lock.json'));
+  assert(lock.version === pkg.version, `package-lock.json version (${lock.version}) != ${pkg.version}`);
+  assert(
+    lock.packages?.['']?.version === pkg.version,
+    `package-lock.json packages[""].version (${lock.packages?.['']?.version}) != ${pkg.version}`,
+  );
+  assert(hostCode.includes(pkg.version), `dist/host.js missing embedded version "${pkg.version}"`);
+  assert(clientCode.includes(pkg.version), `dist/client.js missing embedded version "${pkg.version}"`);
+  const changelog = readUtf8('CHANGELOG.md');
+  assert(
+    new RegExp(`^## \\[(?:v)?${pkg.version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]`, 'm').test(changelog),
+    `CHANGELOG.md missing release section heading for [${pkg.version}] or [v${pkg.version}]`,
+  );
+  const readmeText = readUtf8('README.md');
+  assert(
+    readmeText.includes(`dsh-power-ui-${pkg.version}.tgz`),
+    `README.md install snippet missing dsh-power-ui-${pkg.version}.tgz`,
+  );
+
+  // 8. locale/*.json and detail files
   for (const localePath of ['locale/en.json', 'locale/zh.json']) {
     const loc = JSON.parse(readUtf8(localePath));
     assert(typeof loc.meta?.title === 'string' && loc.meta.title.trim().length > 0, `${localePath} missing meta.title`);
@@ -140,11 +171,11 @@ async function main() {
     assert(/^!\[[^\]]+\]\(preview\.svg\)$/.test(detailText), `${loc.meta.detail} must be single-line preview.svg markdown`);
   }
 
-  // 8. icon.svg & docs/preview.svg compliance
+  // 9. icon.svg & docs/preview.svg compliance
   checkSvgSafety('icon.svg', { width: '36', height: '36', viewBox: '0 0 36 36', maxBytes: 4096 });
   checkSvgSafety('docs/preview.svg', { width: '640', height: '300', viewBox: '0 0 640 300', maxBytes: 1024 * 1024 });
 
-  console.log('[audit] All 8 bundle compliance checks passed.');
+  console.log('[audit] All 9 bundle & version compliance checks passed.');
 }
 
 main().catch((error) => {

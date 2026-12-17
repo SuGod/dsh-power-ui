@@ -11,6 +11,8 @@ import {
 } from '../shared/i18n.ts';
 import {
   DEFAULT_SETTINGS,
+  SETTINGS_SCHEMA_VERSION,
+  extractLegacyEffortPatch,
   mergeSettingsPatch,
   normalizeSettings,
   parseSettingsJson,
@@ -18,17 +20,30 @@ import {
   type PowerUiSettings,
   type SettingsResetGroup,
 } from '../shared/settings.ts';
+import {
+  GITHUB_RELEASES_URL,
+  parseSemver,
+  PLUGIN_VERSION,
+  sanitizeHttpsUrl,
+  type UpdateCheckResult,
+} from '../shared/version.ts';
 import type { ClientContextLike, LocaleServiceLike } from './dsh-contracts.d.ts';
 
 export const SETTINGS_STORAGE_KEY = 'dsh.power-ui.settings';
+export const LEGACY_EFFORT_STORAGE_KEY = 'dsh-power-ui.settings';
+export const LEGACY_EFFORT_HINT_KEY = 'dsh-power-ui.settings.right-click-hint';
 
 export interface ClientStoreState {
+  readonly version: string;
+  readonly schemaVersion: number;
   readonly settings: PowerUiSettings;
   readonly resolvedLanguage: ResolvedLanguage;
   readonly syncing: boolean;
   readonly error: string | null;
   readonly beamPreview: boolean;
   readonly sidebarBeamPreview: boolean;
+  readonly checkingUpdate: boolean;
+  readonly updateCheck: UpdateCheckResult | null;
 }
 
 export interface ClientStore {
@@ -41,12 +56,24 @@ export interface ClientStore {
   setSidebarBeamPreview(active: boolean): void;
   clearPreviews(): void;
   syncFromHost(): Promise<void>;
+  checkForUpdates(): Promise<void>;
   dispose(): void;
 }
 
 export interface CreateClientStoreOptions {
   fetchImpl?: typeof fetch;
   skipInitialFetch?: boolean;
+}
+
+function readBootVersion(): string {
+  try {
+    if (typeof window === 'undefined') return PLUGIN_VERSION;
+    const raw = window.__DSH_POWER_UI_BOOT__?.version;
+    const parsed = parseSemver(raw);
+    return parsed ? parsed.raw : PLUGIN_VERSION;
+  } catch {
+    return PLUGIN_VERSION;
+  }
 }
 
 function readBootSettings(): PowerUiSettings | null {
@@ -79,6 +106,20 @@ function writeCachedSettings(settings: PowerUiSettings): void {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   } catch {
     // Ignore storage quota or sandbox failures.
+  }
+}
+
+function consumeLegacyEffortPatch(): Partial<PowerUiSettings> | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(LEGACY_EFFORT_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_EFFORT_HINT_KEY);
+    if (!raw) return null;
+    window.localStorage.removeItem(LEGACY_EFFORT_STORAGE_KEY);
+    const parsed: unknown = JSON.parse(raw);
+    return extractLegacyEffortPatch(parsed);
+  } catch {
+    return null;
   }
 }
 
@@ -131,16 +172,27 @@ export function createClientStore(
     options.fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
 
   let localeService = safeGetService<LocaleServiceLike>(ctx, 'locale');
-  const initialSettings = readBootSettings() ?? readCachedSettings() ?? { ...DEFAULT_SETTINGS };
+  let pendingLegacyPatch = consumeLegacyEffortPatch();
+  const baseInitialSettings = readBootSettings() ?? readCachedSettings() ?? { ...DEFAULT_SETTINGS };
+  const initialSettings = pendingLegacyPatch
+    ? mergeSettingsPatch(baseInitialSettings, pendingLegacyPatch)
+    : baseInitialSettings;
+  if (pendingLegacyPatch) {
+    writeCachedSettings(initialSettings);
+  }
   let dshLocaleTag = readDshLocaleTag(localeService);
 
   let state: ClientStoreState = Object.freeze({
+    version: readBootVersion(),
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
     settings: initialSettings,
-    resolvedLanguage: resolveLanguage(initialSettings.language, dshLocaleTag),
+    resolvedLanguage: resolveLanguage(dshLocaleTag),
     syncing: false,
     error: null,
     beamPreview: false,
     sidebarBeamPreview: false,
+    checkingUpdate: false,
+    updateCheck: null,
   });
 
   const listeners = new Set<() => void>();
@@ -175,7 +227,7 @@ export function createClientStore(
     const nextTag = readDshLocaleTag(localeService);
     if (nextTag === dshLocaleTag) return;
     dshLocaleTag = nextTag;
-    const nextResolved = resolveLanguage(state.settings.language, dshLocaleTag);
+    const nextResolved = resolveLanguage(dshLocaleTag);
     if (nextResolved !== state.resolvedLanguage) {
       setState((prev) => ({
         ...prev,
@@ -241,14 +293,20 @@ export function createClientStore(
       if (!response.ok) return;
       const payload = (await response.json()) as { ok?: boolean; settings?: unknown };
       if (!payload?.ok || !payload.settings || disposed || localMutationSeq !== seqBefore) return;
+      const legacyPatch = pendingLegacyPatch;
+      pendingLegacyPatch = null;
       const normalized = normalizeSettings(payload.settings);
-      writeCachedSettings(normalized);
+      const reconciled = legacyPatch ? mergeSettingsPatch(normalized, legacyPatch) : normalized;
+      writeCachedSettings(reconciled);
       setState((prev) => ({
         ...prev,
-        settings: normalized,
-        resolvedLanguage: resolveLanguage(normalized.language, dshLocaleTag),
+        settings: reconciled,
+        resolvedLanguage: resolveLanguage(dshLocaleTag),
         error: null,
       }));
+      if (legacyPatch) {
+        void update(legacyPatch);
+      }
     } catch {
       // Initial host reconciliation is fail-open (offline/preview/jsdom environments).
     }
@@ -261,7 +319,7 @@ export function createClientStore(
     setState((prev) => ({
       ...prev,
       settings: optimistic,
-      resolvedLanguage: resolveLanguage(optimistic.language, dshLocaleTag),
+      resolvedLanguage: resolveLanguage(dshLocaleTag),
       error: null,
       ...(optimistic.enabled ? {} : { beamPreview: false, sidebarBeamPreview: false }),
       ...(optimistic.composerWorkingBeam ? {} : { beamPreview: false }),
@@ -291,7 +349,7 @@ export function createClientStore(
           setState((prev) => ({
             ...prev,
             settings: synced,
-            resolvedLanguage: resolveLanguage(synced.language, dshLocaleTag),
+            resolvedLanguage: resolveLanguage(dshLocaleTag),
             syncing: false,
             error: null,
           }));
@@ -316,7 +374,7 @@ export function createClientStore(
     setState((prev) => ({
       ...prev,
       settings: optimistic,
-      resolvedLanguage: resolveLanguage(optimistic.language, dshLocaleTag),
+      resolvedLanguage: resolveLanguage(dshLocaleTag),
       error: null,
       ...(group === 'effects' || group === 'all' ? { beamPreview: false, sidebarBeamPreview: false } : {}),
     }));
@@ -344,7 +402,7 @@ export function createClientStore(
           setState((prev) => ({
             ...prev,
             settings: synced,
-            resolvedLanguage: resolveLanguage(synced.language, dshLocaleTag),
+            resolvedLanguage: resolveLanguage(dshLocaleTag),
             syncing: false,
             error: null,
           }));
@@ -396,6 +454,75 @@ export function createClientStore(
       setState((prev) => ({ ...prev, beamPreview: false, sidebarBeamPreview: false }));
     },
     syncFromHost,
+    async checkForUpdates(): Promise<void> {
+      if (disposed || state.checkingUpdate) return;
+      if (!fetchFn) {
+        setState((prev) => ({
+          ...prev,
+          checkingUpdate: false,
+          updateCheck: {
+            ok: false,
+            currentVersion: state.version,
+            updateAvailable: false,
+            releaseUrl: GITHUB_RELEASES_URL,
+            code: 'UPDATE_CHECK_FAILED',
+            error: 'Fetch API unavailable',
+            checkedAt: new Date().toISOString(),
+          },
+        }));
+        return;
+      }
+
+      setState((prev) => ({ ...prev, checkingUpdate: true }));
+      try {
+        const response = await fetchFn('/__pui/version/check', {
+          method: 'GET',
+          credentials: 'same-origin',
+          signal: abortController.signal,
+        });
+        const payload = (await response.json()) as Partial<UpdateCheckResult> | null;
+        if (disposed || !payload || typeof payload !== 'object') return;
+        const normalizedResult: UpdateCheckResult = {
+          ok: Boolean(payload.ok),
+          currentVersion: typeof payload.currentVersion === 'string' ? payload.currentVersion : state.version,
+          ...(typeof payload.latestVersion === 'string' ? { latestVersion: payload.latestVersion } : {}),
+          updateAvailable: Boolean(payload.updateAvailable),
+          releaseUrl: sanitizeHttpsUrl(payload.releaseUrl, GITHUB_RELEASES_URL),
+          ...(typeof payload.tarballUrl === 'string'
+            ? { tarballUrl: sanitizeHttpsUrl(payload.tarballUrl, GITHUB_RELEASES_URL) }
+            : {}),
+          ...(typeof payload.cliUpgradeCommand === 'string'
+            ? { cliUpgradeCommand: payload.cliUpgradeCommand }
+            : {}),
+          ...(typeof payload.publishedAt === 'string' || payload.publishedAt === null
+            ? { publishedAt: payload.publishedAt }
+            : {}),
+          code: payload.code ?? (payload.ok ? 'UP_TO_DATE' : 'UPDATE_CHECK_FAILED'),
+          ...(typeof payload.error === 'string' ? { error: payload.error } : {}),
+          checkedAt: typeof payload.checkedAt === 'string' ? payload.checkedAt : new Date().toISOString(),
+        };
+        setState((prev) => ({
+          ...prev,
+          checkingUpdate: false,
+          updateCheck: normalizedResult,
+        }));
+      } catch (err) {
+        if (disposed || (err instanceof Error && err.name === 'AbortError')) return;
+        setState((prev) => ({
+          ...prev,
+          checkingUpdate: false,
+          updateCheck: {
+            ok: false,
+            currentVersion: state.version,
+            updateAvailable: false,
+            releaseUrl: GITHUB_RELEASES_URL,
+            code: 'UPDATE_CHECK_FAILED',
+            error: err instanceof Error ? err.message : String(err),
+            checkedAt: new Date().toISOString(),
+          },
+        }));
+      }
+    },
     dispose(): void {
       if (disposed) return;
       disposed = true;

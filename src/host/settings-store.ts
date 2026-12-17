@@ -11,11 +11,15 @@ import path from 'node:path';
 import {
   DEFAULT_SETTINGS,
   mergeSettingsPatch,
+  migratePersistedSettings,
   normalizeSettings,
   resetSettingsGroup,
+  serializeSettingsDocument,
   type PowerUiSettings,
+  type SettingsMigrationResult,
   type SettingsResetGroup,
 } from '../shared/settings.ts';
+import { PLUGIN_VERSION } from '../shared/version.ts';
 
 export interface HostStoreContextLike {
   app?: {
@@ -26,6 +30,7 @@ export interface HostStoreContextLike {
 export interface SettingsStore {
   readonly filePath: string;
   get(): PowerUiSettings;
+  getMigrationInfo(): SettingsMigrationResult;
   patch(patch: unknown): Promise<PowerUiSettings>;
   reset(group: SettingsResetGroup): Promise<PowerUiSettings>;
   flush(): Promise<void>;
@@ -59,7 +64,8 @@ async function writeJsonAtomic(filePath: string, payload: PowerUiSettings): Prom
   const dir = path.dirname(filePath);
   await mkdir(dir, { recursive: true });
   const tmpPath = path.join(dir, `.settings.tmp.${process.pid}.${randomUUID()}`);
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
+  const documentPayload = serializeSettingsDocument(payload, PLUGIN_VERSION);
+  const serialized = `${JSON.stringify(documentPayload, null, 2)}\n`;
   try {
     await writeFile(tmpPath, serialized, 'utf8');
     await rename(tmpPath, filePath);
@@ -75,7 +81,7 @@ async function writeJsonAtomic(filePath: string, payload: PowerUiSettings): Prom
 
 /**
  * Creates a serialized, atomic settings store with priority:
- * `DEFAULT_SETTINGS` <- `initialConfig` <- persisted `settings.json`.
+ * `DEFAULT_SETTINGS` <- `initialConfig` <- migrated persisted `settings.json`.
  */
 export function createSettingsStore(
   filePath: string,
@@ -83,11 +89,19 @@ export function createSettingsStore(
 ): SettingsStore {
   const baseline = initialConfig
     ? mergeSettingsPatch({ ...DEFAULT_SETTINGS }, initialConfig)
-    : { ...DEFAULT_SETTINGS };
+    : normalizeSettings({ ...DEFAULT_SETTINGS });
   const persisted = readInitialJsonObject(filePath);
-  let current: PowerUiSettings = persisted
-    ? mergeSettingsPatch(baseline, persisted)
-    : normalizeSettings(baseline);
+  const initialMigration = persisted
+    ? migratePersistedSettings(persisted, baseline)
+    : {
+        settings: baseline,
+        schemaVersion: 1,
+        previousSchemaVersion: 1,
+        previousPluginVersion: PLUGIN_VERSION,
+        migrated: false,
+        downgradedFromFutureSchema: false,
+      };
+  let current: PowerUiSettings = initialMigration.settings;
 
   let writeQueue: Promise<void> = Promise.resolve();
 
@@ -110,6 +124,9 @@ export function createSettingsStore(
     filePath,
     get(): PowerUiSettings {
       return { ...current };
+    },
+    getMigrationInfo(): SettingsMigrationResult {
+      return { ...initialMigration, settings: { ...current } };
     },
     patch(patchData: unknown): Promise<PowerUiSettings> {
       return enqueueWrite(() => mergeSettingsPatch(current, patchData));

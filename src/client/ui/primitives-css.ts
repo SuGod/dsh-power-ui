@@ -881,6 +881,50 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   color: var(--dsw-alias-brand-primary);
 }
 
+.dsh-pui-version-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 14px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-pui-version-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dsh-pui-version-code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.dsh-pui-version-link {
+  color: var(--dsw-alias-brand-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .dsh-pui-version-link:hover {
+    text-decoration: underline;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dsh-pui-segmented-indicator,
   .dsh-pui-segmented-tab,
