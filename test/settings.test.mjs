@@ -883,12 +883,22 @@ test('version utilities, schema migrations, update checker, and /__pui/version r
     const checker = createUpdateChecker({
       currentVersion: '0.1.0',
       getMigrationInfo: () => store.getMigrationInfo(),
-      fetchImpl: async () => {
+      fetchImpl: async (url) => {
         remoteCalls += 1;
         if (mockMode === 'timeout') {
           const err = new Error('Timed out');
           err.name = 'TimeoutError';
           throw err;
+        }
+        if (mockMode === 'ratelimit-fallback') {
+          if (String(url).includes('api.github.com')) {
+            return { status: 403, ok: false, json: async () => ({}) };
+          }
+          return {
+            status: 200,
+            ok: true,
+            url: 'https://github.com/SuGod/dsh-power-ui/releases/tag/v0.3.0',
+          };
         }
         if (mockMode === 'ratelimit') {
           return { status: 429, ok: false, json: async () => ({}) };
@@ -953,6 +963,14 @@ test('version utilities, schema migrations, update checker, and /__pui/version r
     const limitRes = await limitPair.done;
     assert.equal(limitRes.status, 429);
     assert.equal(limitRes.json().code, 'RATE_LIMITED');
+
+    mockMode = 'ratelimit-fallback';
+    const fallbackPair = createMockHttpPair({ method: 'GET', url: '/__pui/version/check' });
+    await handler(fallbackPair.req, fallbackPair.res, owner);
+    const fallbackRes = await fallbackPair.done;
+    assert.equal(fallbackRes.status, 200);
+    assert.equal(fallbackRes.json().updateAvailable, true);
+    assert.equal(fallbackRes.json().latestVersion, '0.3.0');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

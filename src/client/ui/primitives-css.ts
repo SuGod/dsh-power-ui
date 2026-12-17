@@ -885,7 +885,8 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 0 14px;
+  padding: 12px 0 14px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);

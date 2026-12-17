@@ -38,6 +38,7 @@ export interface LocalVersionInfo {
 export interface UpdateCheckerDeps {
   readonly currentVersion?: string;
   readonly releaseApiUrl?: string;
+  readonly webLatestReleaseUrl?: string;
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
   readonly getMigrationInfo?: () => SettingsMigrationResult;
@@ -73,11 +74,49 @@ function resolveTarballAssetUrl(assets: unknown, latestVersion: string): string 
 export function createUpdateChecker(deps: UpdateCheckerDeps = {}): UpdateCheckerService {
   const currentVersion = deps.currentVersion ?? PLUGIN_VERSION;
   const releaseApiUrl = deps.releaseApiUrl ?? GITHUB_LATEST_RELEASE_API;
+  const webLatestReleaseUrl = deps.webLatestReleaseUrl ?? `${GITHUB_RELEASES_URL}/latest`;
   const timeoutMs = deps.timeoutMs ?? 5000;
   const fetchFn: typeof fetch | undefined =
     deps.fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined);
 
   let inFlight: Promise<UpdateCheckResult> | null = null;
+
+  const tryWebRedirectFallback = async (checkedAt: string): Promise<UpdateCheckResult | null> => {
+    if (!fetchFn) return null;
+    try {
+      const webRes = await fetchFn(webLatestReleaseUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'user-agent': `${PLUGIN_ID}/${currentVersion}`,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!webRes.ok) return null;
+      const finalUrl = sanitizeHttpsUrl(webRes.url, '');
+      const tagMatch = /\/releases\/tag\/([^/?#]+)/i.exec(finalUrl);
+      const rawTag = tagMatch?.[1] ? decodeURIComponent(tagMatch[1]) : '';
+      const parsedLatest = parseSemver(rawTag);
+      if (!parsedLatest) return null;
+      const latestVersion = parsedLatest.raw;
+      const updateAvailable = isUpdateAvailable(currentVersion, latestVersion);
+      const tarballUrl = buildReleaseTarballUrl(latestVersion);
+      return {
+        ok: true,
+        currentVersion,
+        latestVersion,
+        updateAvailable,
+        releaseUrl: finalUrl,
+        tarballUrl,
+        cliUpgradeCommand: buildCliUpgradeCommand(tarballUrl),
+        publishedAt: null,
+        code: updateAvailable ? 'UPDATE_AVAILABLE' : 'UP_TO_DATE',
+        checkedAt,
+      };
+    } catch {
+      return null;
+    }
+  };
 
   const runCheck = async (): Promise<UpdateCheckResult> => {
     const checkedAt = new Date().toISOString();
@@ -104,6 +143,8 @@ export function createUpdateChecker(deps: UpdateCheckerDeps = {}): UpdateChecker
       });
 
       if (response.status === 403 || response.status === 429) {
+        const fallbackResult = await tryWebRedirectFallback(checkedAt);
+        if (fallbackResult) return fallbackResult;
         return {
           ok: false,
           currentVersion,

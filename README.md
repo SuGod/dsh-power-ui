@@ -1,64 +1,139 @@
-# dsh-power-ui (`v0.1.0`)
+# dsh-power-ui（`v0.1.0`）
 
-Border beams, sidebar running monitor, workspace layout enhancements, and a Codex-style reasoning-effort slider for DeepSeek Harness (`^0.3.0-rc.2`, verified on `0.3.0-rc.3`).
+为 **DeepSeek Harness（DSH `^0.3.0-rc.2`，已在 `0.3.0-rc.3` 实机验证）** 打造的界面增强组合包：提供 **WebGL 输入框流光、侧栏运行监控分组、Codex 风格推理等级滑条、工作区 Git 分支胶囊、工作区布局增强** 以及原生风格的 **Power UI 设置页**。
 
-## Features
+- 插件包名 / Cordis ID：`dsh-power-ui`
+- 适配版本：DeepSeek Harness `^0.3.0-rc.2`（已实测 `0.3.0-rc.3` Web / Desktop）
+- 前置依赖：`Node.js >= 22`；若使用输入框 Git 分支切换胶囊，需本机已安装 `git`
+- 版本记录：[CHANGELOG.md](CHANGELOG.md) · 升级机制：[docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md)
 
-- **Beams & Halos (`流光与动效`)**
-  - **Composer Working Beam**: WebGL SDF rounded-box beam (`BEAM_VERT_SRC` / `BEAM_FRAG_SRC`) with SVG stroke-dash fallback, `gemini` / `aurora` / `colorful` / `neon` / `accent` palettes, speed & thickness sliders, smooth fade-out, visibility/focus throttling, and live idle preview.
-  - **Sidebar Running Beam**: `sweep` / `pulse-inner` / `pulse-outside` styles, synced or standalone palette, automatic amber shift when awaiting confirmation, optional native spinner hiding (`data-state="ongoing"` only), and live preview.
-  - **Frame Rate Controller**: Synchronized `15 / 24 / 30 / 45 / 60 / Match display` frame cap across plugin WebGL callbacks and `dsh-pui-*` CSS animations.
-- **Codex Effort Slider**: A reasoning-effort slider in the composer's right input slot, integrated from `reference/dsh-codex-effort-slider` — continuous drag with live preview, click/keyboard/wheel control, automatic-effort following, and model-aware levels. Its 15 settings are unified into host-synced `PowerUiSettings` under **Power UI → Reasoning effort slider / 推理等级滑条** (fully bilingual `en` / `zh-CN`, followed by an interactive live demo preview), and toggle off automatically when **Enable Power UI** is disabled; the old right-click menu and hint are retired.
-- **Sidebar & Layout (`侧栏与布局`)**
-  - **Running Monitor Group**: Collapsible top monitor section pinning running/waiting/unread/read chats with arrival-order stability, hover pointer freeze, keyboard/drag resizable height (`localStorage`), and a `body`-portaled hover card.
-  - **Title Creation Dates**: Subtle `MM-DD` creation-date prefix rendered via `::before` without modifying saved session titles.
-  - **Project Limit**: Per-project sidebar cap (`0 / 1 / 2 / 3 / 4 / 5 / 10 / All`) integrating cleanly with DSH overflow controls while keeping active/running/unread chats visible.
-  - **Taskbar Unread Badge**: `(N) ` window title prefix when background/blurred chats complete or need approval, using a `titleSyncing` mutex.
-  - **Composer Git & Worktree Pill**: Worktree/folder pill above `[data-composer-card]` to open the workspace directory and switch branches safely via a `body`-portaled searchable branch popover.
-  - **Layout Overrides**: Persistent conversation turn outline, and narrow-window Overview keep-open/pin controls (plus header pin icon).
-- **DSH-Native Settings (`设置 → Power UI`)**: Settings UI that follows the DSH display language (`en` / `zh-CN`) automatically, aligned with DSH `--dsw-*` tokens and light/dark (`body[data-ds-dark-theme]`) themes.
+---
 
-## Persistence & Prerequisites
+## 效果截图
 
-- **Prerequisites**: DeepSeek Harness `^0.3.0-rc.2` (verified on `0.3.0-rc.3`), `Node >= 22`, and `git` on `PATH` for the Composer Git & Worktree pill.
-- **Settings Persistence**: All 37 unified settings (General, Beams & halos, Sidebar & layout, and Reasoning effort slider) persist atomically with schema metadata (`$schemaVersion: 1`, `$pluginVersion`) to `$DSH_HOME/power-ui/settings.json` (synced via `/__pui/settings`, with `localStorage['dsh.power-ui.settings']` boot cache and automatic one-time migration from legacy `localStorage['dsh-power-ui.settings']`). Monitor group height persists in `localStorage['dsh.power-ui.monitorHeight']`.
-- **Versioning & Upgrades**: See [docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md) and [CHANGELOG.md](CHANGELOG.md). Manual update checks are available in **Settings → Power UI → Version & updates** (`/__pui/version` and `/__pui/version/check`, never auto-polling on startup).
+### 插件详情与「添加插件」直接安装
 
-## 2026-12-17 Changes
+| 插件管理详情页 | 「添加插件」直接安装 |
+| :---: | :---: |
+| ![Power UI 插件详情页](docs/screenshots/plugin-detail.png) | ![DSH 添加插件弹窗输入 dsh-power-ui](docs/screenshots/add-plugin.png) |
 
-- Removed the persisted `language` setting; localization now follows the DSH display language across all sections including Reasoning effort slider.
-- Removed unbacked `composerQuotaHalo*` reserved keys and `composerHideVoiceButton`.
-- Unified the 15 Effort Slider settings (plus `effortCustomPalette`) into host `PowerUiSettings` (`$DSH_HOME/power-ui/settings.json`), gated the slider under `enabled` and nested `ctx.inject`, retired the old right-click hint, and fixed Demo Preview particle/burst effects.
-- Sidebar creation-date prefixes show only `MM-DD` (no workspace name).
-- Updated anchors for DSH `0.3.0-rc.3` (`keepTurnOutline`, `pinOverview`, `keepOverviewOpen` async race, and `ComposerBeam` waiting-state activation); see [docs/rc3-feature-audit.md](docs/rc3-feature-audit.md) and [docs/development-plan.md](docs/development-plan.md) §9.
+### 原生设置页与双主题流光预览
 
-## Installation & Upgrades (DSH Bundle)
+| 浅色模式 · 流光与动效 + 左侧栏预览 | 深色模式 · 流光预览与监控分组 |
+| :---: | :---: |
+| ![浅色模式设置页与侧栏实时预览](docs/screenshots/settings-general-beams.png) | ![深色模式流光与侧栏监控预览](docs/screenshots/settings-dark-preview.png) |
 
-Install or upgrade via DSH UI (**Settings → Plugins → Add plugin**) using the GitHub Release tarball URL `https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz` (for HMR profiles when upgrading an existing non-registry install, uninstall first then add the new release tarball), or via DSH CLI:
+### 侧栏样式切换、推理等级滑条演示与版本检查
+
+| 侧栏三态流光与配色选择 | 推理等级滑条粒子预览与更新检查 |
+| :---: | :---: |
+| ![侧栏流光样式与预览舞台](docs/screenshots/settings-beams.png) | ![推理等级滑条演示预览与版本检查](docs/screenshots/settings-effort-version.png) |
+
+---
+
+## 核心功能
+
+### 1. 流光与动效（`流光与动效`）
+- **工作时输入框流光**：使用 WebGL2 SDF 圆角矩形着色器（`BEAM_VERT_SRC` / `BEAM_FRAG_SRC`，不支持时无感降级为 SVG `strokeDasharray` 动画），提供 `Gemini`、`极光`、`炫彩`、`霓虹`、`主题色` 5 套色板，支持速度 / 粗细（`25%–200%`）调节、空闲平滑淡出、屏外暂停与失焦降频；在 Agent 运行及等待确认（`pendingInteraction`）期间自动激活。
+- **侧栏运行中会话流光**：支持 `底部扫光`、`内发光脉冲`、`外光晕脉冲` 三种动效，支持色板同步或独立配置；会话处于等待审批时自动切换为琥珀色；可选隐藏原生行首旋转加载指示器（仅作用于运行态，保留警告与错误红点）。
+- **全局帧率控制**：统一限制插件内 WebGL 与 CSS 关键帧刷新上限（`15 / 24 / 30 / 45 / 60 / 跟随屏幕`）。
+
+### 2. Codex 推理等级滑条（`推理等级滑条`）
+- 挂载于 `conversation.input.right` 槽位，由总开关「启用 Power UI」及嵌套 `ctx.inject` 统一控制，停用或卸载时 100% 清理注入样式与 DOM。
+- 支持连续拖动、档位吸附（`快速` / `平滑` / `简洁` / `完整`）、点击、键盘方向键、`Home`/`End` 与可选滚轮/触控板换档、切换模型沿用档位及 Auto 装饰模式跟随。
+- 全部 16 项行为、渐变色板、粒子形状（圆点 / 菱形 / 四角星 / 自定义符号）与 4 种可叠加星空特效（`偶发流星`、`远景小星`、`星光微闪`、`最高档星尘`）均统一持久化到宿主配置，支持中英双语设置与底部实时演示预览。
+
+### 3. 侧栏与工作区布局增强（`侧栏与布局`）
+- **进行中会话监控分组**：在侧栏顶部置顶聚合 `等待确认`、`未读完成`、`进行中` 与 `已读暂留` 会话，空闲时自动零占位隐藏；具备悬停冻结防误消、清空已读防回弹状态机、拖拽调高记忆（`localStorage`）与独立悬停摘要卡片。
+- **标题创建日期前缀**：在侧栏会话标题前以 CSS `::before` 显示简洁的 `MM-DD` 创建日期，不修改或污染持久化的会话标题（避开内联重命名编辑态）。
+- **项目默认显示会话数**：按工作区控制显示条数（`默认 5 / 1 / 2 / 3 / 4 / 5 / 10 / 全部展开`），与 DSH 原生溢出折叠按钮协同并豁免当前打开、运行中、待确认与未读会话。
+- **任务栏未读提醒**：后台会话完成或待确认时在窗口标题前自动冠以 `(N) ` 前缀（带 `titleSyncing` 互斥锁防止回调环）。
+- **布局增强与图钉按钮**：包含「始终显示会话目录」「切换会话时保持概览（含异步挂载恢复）」「窄窗口固定概览面板」以及会话标题栏右侧快捷图钉按钮。
+- **输入框工作树与 Git 分支胶囊**：在 `[data-composer-card]` 上方展示当前工作区目录（含 Worktree 标记与点击打开本地文件夹）和 Git 分支下拉选择器（支持搜索、分支冲突/状态标识与 Worktree 占用提示）。
+
+### 4. 插件版本管理与在线更新检查（`版本与升级`）
+- 自动适配 DSH 显示语言（`zh-CN` / `en`）与浅色 / 深色主题（`--dsw-*` CSS Tokens）。
+- 全部 37 项统一配置以原子写入持久化于 `$DSH_HOME/power-ui/settings.json`（含 `$schemaVersion` 与 `$pluginVersion` 元信息，自动从旧版 `localStorage['dsh-power-ui.settings']` 一次性迁移并清理旧键）。
+- 在 **设置 → Power UI → 版本与升级** 查看当前版本，仅在手动点击「检查更新」时联网核对 GitHub Releases 最新版本并生成精确升级命令（默认启动不发起任何外网请求）。
+
+---
+
+## 安装方式（DSH「添加插件」直接安装）
+
+打开 DeepSeek Harness，进入 **插件 → 添加插件**，任选以下方式之一即可直接安装：
+
+### 方式一：通过 GitHub 仓库直接安装（立即可用）
+
+在「添加插件」输入框中填入：
+
+```text
+github:SuGod/dsh-power-ui
+```
+
+或指定发布版本标签：
+
+```text
+github:SuGod/dsh-power-ui#v0.1.0
+```
+
+> 仓库已随版本提交预编译的 `dist/host.js` 与 `dist/client.js`，安装时无需运行构建脚本。
+
+### 方式二：通过 npm 包名直接安装（上架 npm 后可用）
+
+在「添加插件」输入框中直接填入包名（DSH 会自动在 npm 官方源与中国大陆 `npmmirror` 镜像间择优下载，并支持插件页原生「检查更新 / 更新到」按钮）：
+
+```text
+dsh-power-ui
+```
+
+> 若提示未找到包（表示当前尚未发布至 npm），请先使用上方 `github:SuGod/dsh-power-ui` 或下方 GitHub Release `.tgz` 链接安装。
+
+### 方式三：通过 GitHub Release 压缩包或本地目录安装
+
+在「添加插件」输入框粘贴最新 Release 产物直链（或在本地目录安装）：
+
+```text
+https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
+```
+
+或使用 DSH CLI：
 
 ```bash
-# Install from GitHub Release tarball
-dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
+# 从 GitHub 仓库安装
+dsh plugin --profile web add github:SuGod/dsh-power-ui#v0.1.0
 
-# Or build & pack locally
-npm run build
-npm pack
+# 从 npm 安装（上架 npm 后）
+dsh plugin --profile web add dsh-power-ui
+
+# 从 GitHub Release 压缩包或本地打包安装
 dsh plugin --profile web add ./dsh-power-ui-0.1.0.tgz
 ```
 
-Upgrade an existing CLI installation with:
+---
 
-```bash
-dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
-```
+## 插件升级与回退
 
-See [docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md) for SemVer policy, schema migration compatibility, npm/DSH Market support, and the release workflow (`npm run release:prepare` / `npm run pack:release`).
+依据 DSH 插件管理器规则，升级方式随安装来源而定（配置文件 `$DSH_HOME/power-ui/settings.json` 会在升级后自动保留并兼容迁移）：
 
-## Development & Verification
+- **从 npm 安装的用户**：在 DSH **插件 → Power UI** 详情页底部点击 **检查更新 → 更新** 即可一键升级；或执行 `dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add dsh-power-ui@latest`。
+- **从 GitHub 仓库 / `.tgz` 安装的用户**：在 DSH **插件**页点击 **卸载**，再点击 **添加插件** 安装新版；或执行：
+  ```bash
+  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add github:SuGod/dsh-power-ui
+  ```
+- 若要体验最新 `0.1.0` 发布压缩包升级：
+  ```bash
+  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
+  ```
+
+---
+
+## 开发与校验
 
 ```bash
 npm install
-npm run check
-npm run pack:release
+npm run check          # 类型检查 (tsc) + 构建 (dist/) + 9 项产物合规审计 + 23 项单测
+npm run pack:release   # 运行全量检查并打包 release/dsh-power-ui-<version>.tgz 与 SHA256SUMS.txt
 npm pack --dry-run
 ```
+
+维护者版本发布规范与 CI 自动发版流水线见 [docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md)。

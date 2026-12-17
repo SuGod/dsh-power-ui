@@ -69,3 +69,13 @@ jobs:
           files: |
             release/dsh-power-ui-*.tgz
             release/SHA256SUMS.txt
+
+      - name: Publish package to npm (if NPM_TOKEN is configured)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        if: env.NPM_TOKEN != ''
+        shell: bash
+        run: |
+          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
+          npm publish --access public
+          rm -f ~/.npmrc

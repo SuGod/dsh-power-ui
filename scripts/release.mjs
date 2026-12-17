@@ -101,7 +101,8 @@ function syncVersionFiles(nextVersion, { dryRun }) {
 
   const readmeOld = readFileSync(readmePath, 'utf8');
   const readmeNew = readmeOld
-    .replace(/^# dsh-power-ui \(`v[^`]+`\)/m, `# dsh-power-ui (\`v${nextVersion}\`)`)
+    .replace(/^# dsh-power-ui[（(]`v[^`]+`[）)]/m, `# dsh-power-ui（\`v${nextVersion}\`）`)
+    .replace(/github:SuGod\/dsh-power-ui#v[0-9A-Za-z.-]+/g, `github:SuGod/dsh-power-ui#v${nextVersion}`)
     .replace(/dsh-power-ui-[0-9A-Za-z.-]+\.tgz/g, `dsh-power-ui-${nextVersion}.tgz`)
     .replace(/\/releases\/download\/v[0-9A-Za-z.-]+\//g, `/releases/download/v${nextVersion}/`);
 

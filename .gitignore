@@ -1,9 +1,9 @@
 # Reference repository (read-only, never commit)
 reference/
 
-# Dependencies & build outputs
+# Dependencies & build outputs (dist/*.js stay tracked for direct GitHub installs)
 node_modules/
-dist/
+dist/*.map
 release/
 coverage/
 *.tsbuildinfo

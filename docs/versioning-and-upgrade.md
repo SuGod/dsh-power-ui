@@ -61,31 +61,26 @@
 
 根据 DSH 宿主 `plugin-manager` 官方规范（对启用的 HMR profile，不支持直接在已安装非官方包上原位覆盖 `installBundle`，需先卸载/移除再安装新版；从 npm registry 安装时可直接使用官方「版本 → 更新」面板）：
 
-### 方式 A：通过 GitHub Release 压缩包（`.tgz`，推荐离线/固定版本升级）
+### 方式 A：通过 GitHub 仓库或 Release `.tgz` 安装升级
 
 - **DSH 桌面端 / Web 界面**：
-  1. 打开 **设置 → 插件**，找到 `dsh-power-ui` 点击 **卸载**；
-  2. 点击 **添加插件**，输入新版 Release 产物直链（例如 `https://github.com/SuGod/dsh-power-ui/releases/download/v0.2.0/dsh-power-ui-0.2.0.tgz`）或本地下载的 `.tgz` 文件路径；
-  3. 重新启用并刷新/重开 DSH。用户的 `$DSH_HOME/power-ui/settings.json` 配置会自动保留并迁移。
+  1. 打开 **设置 → 插件**，若已安装 `dsh-power-ui`，先点击 **卸载**；
+  2. 点击 **添加插件**，直接输入 `github:SuGod/dsh-power-ui`（或带标签 `github:SuGod/dsh-power-ui#v0.2.0` / Release 产物直链 `https://github.com/SuGod/dsh-power-ui/releases/download/v0.2.0/dsh-power-ui-0.2.0.tgz`）；
+  3. 仓库已包含预编译的 `dist/host.js` 与 `dist/client.js`，安装无需额外构建；启用后用户的 `$DSH_HOME/power-ui/settings.json` 配置会自动保留并迁移。
 - **DSH CLI（如 `web` / `tui` profile）**：
   ```bash
-  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.2.0/dsh-power-ui-0.2.0.tgz
+  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add github:SuGod/dsh-power-ui
   ```
 
-### 方式 B：本地源码链接调试升级 (`link:`)
-
-- 当通过本地目录链接安装到 DSH 时，在仓库执行：
-  ```bash
-  git pull
-  npm ci
-  npm run check
-  ```
-- 然后在 DSH 中重载或重启即可生效。
-
-### 方式 C：未来发布 npm / 接入 DSH 自定义插件市场（`vX.Y.Z`）
+### 方式 B：通过 npm（`dsh-power-ui`）直接安装与一键更新
 
 - 仓库 `package.json` 已移除 `"private": true` 并配置完整 `repository`、`homepage` 与 `vX.Y.Z` Git 标签规范；
-- 若后续同步发布至 npm（`npm publish`），用户在 DSH 插件页详情下方将直接看到官方原生的 **版本 / 检查更新 / 更新到** 一键按钮；
+- 上架 npm 后，用户在「添加插件」输入 `dsh-power-ui` 即可通过 npm 官方源或中国大陆 `npmmirror` 安装，并在插件详情页直接使用 DSH 原生的 **版本 / 检查更新 / 更新到** 按钮一键升级；
+- 在 GitHub 仓库 Secrets 配置 `NPM_TOKEN` 后，[.github/workflows/release.yml](../.github/workflows/release.yml) 会在每次推送 `v*` tag 时同步执行 `npm publish --access public`。
+
+### 方式 C：本地源码链接调试 (`link:`) & 自定义插件市场
+
+- 通过本地目录链接安装到 DSH 时，在仓库执行 `git pull && npm ci && npm run check` 后重载 DSH 即可生效；
 - 若将 `https://github.com/SuGod/dsh-power-ui` 收录进自定义 `plugin-market` 索引 JSON，DSH 索引生成器可自动读取各个 `vX.Y.Z` 标签下的版本并支持发现页安装与 Git 更新。
 
 ---
@@ -102,12 +97,12 @@
    ```
 2. **补充发布说明并打标推送**：
    - 编辑 `CHANGELOG.md` 对应版本条目详情；
-   - 重新运行 `npm run pack:release` 确保校验和与最终提交完全匹配；
-   - 提交、打附注 Tag 并推送：
+   - 重新运行 `npm run pack:release` 确保 `dist/*.js`、`SHA256SUMS.txt` 与最终提交完全匹配；
+   - 提交（含更新后的 `dist/host.js` 与 `dist/client.js`）、打附注 Tag 并推送：
      ```bash
      git add -A && git commit -m "chore(release): v0.2.0"
      git tag -a v0.2.0 -m "Release v0.2.0"
      git push origin master --follow-tags
      ```
 3. **GitHub Actions CI/Release（[.github/workflows/release.yml](../.github/workflows/release.yml)）**：
-   - 推送 `v*` tag 后自动核对 Tag 与 `package.json` `version` 一致性，运行 `npm ci` + `npm run check` + `npm run pack:release`，抽取 `CHANGELOG.md` 对应段落并自动创建 GitHub Release、上传 `dsh-power-ui-<version>.tgz` 与 `SHA256SUMS.txt`。
+   - 推送 `v*` tag 后自动核对 Tag 与 `package.json` `version` 一致性，运行 `npm ci` + `npm run check` + `npm run pack:release`，抽取 `CHANGELOG.md` 对应段落创建 GitHub Release 并上传 `dsh-power-ui-<version>.tgz` 与 `SHA256SUMS.txt`；若配置了 `NPM_TOKEN` Secret，同时自动发布到 npm。
