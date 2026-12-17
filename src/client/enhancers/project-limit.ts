@@ -1,0 +1,231 @@
+/**
+ * Sidebar Project Limit enhancer (`sidebarProjectLimit`: 0 | 1 | 2 | 3 | 4 | 5 | 10 | -1):
+ * Operates non-destructively over DSH's workspace group containers & `overflow:<key>` buttons
+ * without modifying DSH internals. Restores everything cleanly when set to 0 or disposed.
+ */
+
+import type { ClientStore } from '../store.ts';
+
+export interface ProjectLimitEnhancer {
+  sync(): void;
+  dispose(): void;
+}
+
+const HIDDEN_ATTR = 'data-dsh-pui-limit-hidden';
+const MORE_BTN_ATTR = 'data-dsh-pui-limit-more';
+const EXPANDED_BY_LIMIT_ATTR = 'data-dsh-pui-auto-expanded';
+
+export function createProjectLimitEnhancer({
+  store,
+  doc = typeof document !== 'undefined' ? document : undefined,
+}: {
+  store: ClientStore;
+  doc?: Document;
+}): ProjectLimitEnhancer {
+  let disposed = false;
+  let scheduled = false;
+  let observer: MutationObserver | null = null;
+  const userExpandedGroups = new Set<string>();
+  const suppressedNativeOverflows = new Set<HTMLElement>();
+
+  function clearAll(): void {
+    if (!doc) return;
+    for (const row of doc.querySelectorAll<HTMLElement>(`[${HIDDEN_ATTR}]`)) {
+      row.removeAttribute(HIDDEN_ATTR);
+    }
+    for (const btn of doc.querySelectorAll<HTMLElement>(`[${MORE_BTN_ATTR}]`)) {
+      btn.remove();
+    }
+    for (const nativeBtn of [...suppressedNativeOverflows]) {
+      nativeBtn.removeAttribute(HIDDEN_ATTR);
+      suppressedNativeOverflows.delete(nativeBtn);
+    }
+  }
+
+  function restoreNativeOverflow(overflowBtn: HTMLElement | null): void {
+    if (!overflowBtn) return;
+    overflowBtn.removeAttribute(HIDDEN_ATTR);
+    suppressedNativeOverflows.delete(overflowBtn);
+  }
+
+  function sync(): void {
+    scheduled = false;
+    if (disposed || !doc) return;
+
+    const { settings } = store.getSnapshot();
+    const limit = settings.enabled ? settings.sidebarProjectLimit : 0;
+
+    if (limit === 0) {
+      userExpandedGroups.clear();
+      clearAll();
+      return;
+    }
+
+    const wsHeaders = doc.querySelectorAll<HTMLElement>('[data-row-key^="workspace:"]');
+    const seenButtons = new Set<HTMLElement>();
+
+    for (const wsRow of wsHeaders) {
+      const groupKey = wsRow.getAttribute('data-row-key') ?? '';
+      const container = wsRow.parentElement;
+      if (!groupKey || !container) continue;
+
+      const sessionRows = [...container.children].filter((el): el is HTMLElement =>
+        el.matches?.('[data-row-key^="session:"]'),
+      );
+      const nativeOverflowBtn =
+        ([...container.children].find((el): el is HTMLElement =>
+          el.matches?.('button[data-row-key^="overflow:"]'),
+        ) ?? null);
+
+      // -1: Show all — automatically click any collapsed native overflow button until all revealed
+      if (limit === -1) {
+        for (const r of sessionRows) r.removeAttribute(HIDDEN_ATTR);
+        container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
+        restoreNativeOverflow(nativeOverflowBtn);
+        if (nativeOverflowBtn && nativeOverflowBtn.getAttribute('aria-expanded') === 'false') {
+          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, 'true');
+          nativeOverflowBtn.click();
+        }
+        continue;
+      }
+
+      // 10: Advance DSH watermark once (5 -> 10) if collapsed, and clamp >10 locally
+      if (limit === 10 && nativeOverflowBtn) {
+        const isCollapsed = nativeOverflowBtn.getAttribute('aria-expanded') === 'false';
+        const alreadyClickedOnce = nativeOverflowBtn.getAttribute(EXPANDED_BY_LIMIT_ATTR) === '10';
+        if (isCollapsed && !alreadyClickedOnce && sessionRows.length < 10) {
+          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, '10');
+          nativeOverflowBtn.click();
+        }
+      }
+
+      if (sessionRows.length <= limit) {
+        for (const r of sessionRows) r.removeAttribute(HIDDEN_ATTR);
+        container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
+        restoreNativeOverflow(nativeOverflowBtn);
+        continue;
+      }
+
+      const expanded = userExpandedGroups.has(groupKey);
+      const hiddenCount = Math.max(0, sessionRows.length - limit);
+
+      sessionRows.forEach((row, index) => {
+        if (!expanded && index >= limit) {
+          row.setAttribute(HIDDEN_ATTR, 'true');
+        } else {
+          row.removeAttribute(HIDDEN_ATTR);
+        }
+      });
+
+      // Suppress duplicate native DSH overflow button when our own toggle controls expansion
+      if (nativeOverflowBtn && !expanded) {
+        nativeOverflowBtn.setAttribute(HIDDEN_ATTR, 'true');
+        suppressedNativeOverflows.add(nativeOverflowBtn);
+      } else {
+        restoreNativeOverflow(nativeOverflowBtn);
+      }
+
+      let moreBtn = container.querySelector<HTMLButtonElement>(`:scope > [${MORE_BTN_ATTR}]`);
+      if (!moreBtn) {
+        moreBtn = doc.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'dsh-pui-limit-more';
+        moreBtn.setAttribute(MORE_BTN_ATTR, 'true');
+        moreBtn.setAttribute('data-testid', 'dsh-pui-limit-more');
+        moreBtn.addEventListener('click', () => {
+          if (userExpandedGroups.has(groupKey)) {
+            userExpandedGroups.delete(groupKey);
+          } else {
+            userExpandedGroups.add(groupKey);
+            if (
+              nativeOverflowBtn &&
+              nativeOverflowBtn.getAttribute('aria-expanded') === 'false'
+            ) {
+              nativeOverflowBtn.click();
+            }
+          }
+          sync();
+        });
+        if (nativeOverflowBtn && nativeOverflowBtn.parentElement === container) {
+          container.insertBefore(moreBtn, nativeOverflowBtn);
+        } else {
+          container.appendChild(moreBtn);
+        }
+      }
+
+      const nextExpandedAttr = expanded ? 'true' : 'false';
+      if (moreBtn.getAttribute('aria-expanded') !== nextExpandedAttr) {
+        moreBtn.setAttribute('aria-expanded', nextExpandedAttr);
+      }
+      const nextLabel = expanded
+        ? store.t('limit.collapse')
+        : store.t('limit.showMore', { count: hiddenCount });
+      if (moreBtn.textContent !== nextLabel) {
+        moreBtn.textContent = nextLabel;
+      }
+      seenButtons.add(moreBtn);
+    }
+
+    for (const staleBtn of doc.querySelectorAll<HTMLElement>(`[${MORE_BTN_ATTR}]`)) {
+      if (!seenButtons.has(staleBtn)) {
+        staleBtn.remove();
+      }
+    }
+  }
+
+  function scheduleSync(): void {
+    if (disposed || scheduled) return;
+    scheduled = true;
+    const run = () => {
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
+
+  const unsub = store.subscribe(scheduleSync);
+  const MutationObserverCtor =
+    doc?.defaultView?.MutationObserver ??
+    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
+  if (MutationObserverCtor && doc?.body) {
+    observer = new MutationObserverCtor((records) => {
+      for (const rec of records) {
+        const target = rec.target as Element | null;
+        if (target?.hasAttribute?.(MORE_BTN_ATTR)) continue;
+        if (rec.type === 'attributes') {
+          const attr = rec.attributeName ?? '';
+          if (attr.startsWith('data-dsh-pui-')) continue;
+        }
+        if (rec.type === 'childList') {
+          const onlyOwn =
+            [...rec.addedNodes].every((n) => (n as Element).hasAttribute?.(MORE_BTN_ATTR)) &&
+            [...rec.removedNodes].every((n) => (n as Element).hasAttribute?.(MORE_BTN_ATTR));
+          if (onlyOwn) continue;
+        }
+        scheduleSync();
+        return;
+      }
+    });
+    observer.observe(doc.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-row-key', 'aria-expanded'],
+    });
+  }
+
+  sync();
+
+  return {
+    sync,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      unsub();
+      observer?.disconnect();
+      observer = null;
+      userExpandedGroups.clear();
+      clearAll();
+    },
+  };
+}

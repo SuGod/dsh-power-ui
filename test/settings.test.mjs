@@ -1,0 +1,633 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import test from 'node:test';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
+
+import { createTranslator, resolveLanguage } from '../src/shared/i18n.ts';
+import {
+  buildAccentGlPalette,
+  expandPaletteStops,
+  getPaletteCssStops,
+  resolveEffectiveSidebarPalette,
+} from '../src/shared/palettes.ts';
+import {
+  ALL_SETTING_KEYS,
+  BEAMS_EFFECTS_RESET_KEYS,
+  BEAMS_SIDEBAR_RESET_KEYS,
+  DEFAULT_SETTINGS,
+  clampBeamScale,
+  mergeSettingsPatch,
+  normalizeSettings,
+  parseSettingsJson,
+  resetSettingsGroup,
+} from '../src/shared/settings.ts';
+import { apply as hostApply } from '../src/host/index.ts';
+import { createRoutesHandler } from '../src/host/routes.ts';
+import { createSettingsStore } from '../src/host/settings-store.ts';
+import { createClientStore, SETTINGS_STORAGE_KEY } from '../src/client/store.ts';
+
+function createTempDir(prefix = 'dsh-pui-test-') {
+  return mkdtempSync(path.join(tmpdir(), prefix));
+}
+
+function createMockHttpPair({ method = 'GET', url = '/__pui/settings', body } = {}) {
+  const req = new PassThrough();
+  req.method = method;
+  req.url = url;
+  req.headers = { 'content-type': 'application/json' };
+  if (body !== undefined) {
+    req.end(typeof body === 'string' ? body : JSON.stringify(body));
+  } else {
+    req.end();
+  }
+
+  const headers = new Map();
+  const chunks = [];
+  let resolveDone;
+  const done = new Promise((resolve) => {
+    resolveDone = resolve;
+  });
+
+  const res = {
+    statusCode: 200,
+    headersSent: false,
+    setHeader(name, value) {
+      headers.set(String(name).toLowerCase(), value);
+    },
+    getHeader(name) {
+      return headers.get(String(name).toLowerCase());
+    },
+    end(chunk) {
+      res.headersSent = true;
+      if (chunk !== undefined) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8'));
+      }
+      resolveDone({
+        status: res.statusCode,
+        headers: Object.fromEntries(headers.entries()),
+        text: Buffer.concat(chunks).toString('utf8'),
+        json() {
+          return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        },
+      });
+    },
+  };
+
+  return { req, res, done };
+}
+
+test('settings schema covers exact 26 keys, defaults, clamping, and enum guards', () => {
+  assert.equal(ALL_SETTING_KEYS.length, 26);
+  assert.equal(BEAMS_EFFECTS_RESET_KEYS.length, 13);
+  assert.equal(BEAMS_SIDEBAR_RESET_KEYS.length, 11);
+
+  assert.equal(DEFAULT_SETTINGS.enabled, true);
+  assert.equal(DEFAULT_SETTINGS.language, 'auto');
+  assert.equal(DEFAULT_SETTINGS.animationFps, 0);
+  assert.equal(DEFAULT_SETTINGS.composerWorkingBeam, false);
+  assert.equal(DEFAULT_SETTINGS.composerWorkingBeamPalette, 'gemini');
+  assert.equal(DEFAULT_SETTINGS.composerWorkingBeamSpeed, 100);
+  assert.equal(DEFAULT_SETTINGS.composerWorkingBeamThickness, 100);
+  assert.equal(DEFAULT_SETTINGS.sidebarRunningBeamStyle, 'sweep');
+  assert.equal(DEFAULT_SETTINGS.sidebarRunningBeamPalette, 'sync');
+  assert.equal(DEFAULT_SETTINGS.sidebarHideNativeSpinner, true);
+  assert.equal(DEFAULT_SETTINGS.sidebarProjectLimit, 0);
+  assert.equal(DEFAULT_SETTINGS.taskbarBadge, true);
+  assert.equal(DEFAULT_SETTINGS.keepTurnOutline, true);
+  assert.equal(DEFAULT_SETTINGS.keepOverviewOpen, true);
+  assert.equal(DEFAULT_SETTINGS.pinOverview, false);
+  assert.equal(DEFAULT_SETTINGS.composerGitBar, false);
+  assert.equal(DEFAULT_SETTINGS.composerHideVoiceButton, false);
+
+  assert.equal(clampBeamScale(5), 25);
+  assert.equal(clampBeamScale(340), 200);
+  assert.equal(clampBeamScale(112.4), 112);
+  assert.equal(clampBeamScale(Number.NaN), 100);
+  assert.equal(clampBeamScale('150'), 100);
+
+  const normalized = normalizeSettings({
+    enabled: 'yes',
+    language: 'fr',
+    animationFps: 120,
+    composerWorkingBeamPalette: 'quota',
+    composerWorkingBeamSpeed: 10,
+    composerWorkingBeamThickness: 280,
+    sidebarRunningBeamStyle: 'invalid-style',
+    sidebarRunningBeamPalette: 'quota',
+    sidebarRunningBeamSpeed: 155,
+    sidebarProjectLimit: 99,
+  });
+
+  assert.equal(normalized.enabled, true);
+  assert.equal(normalized.language, 'auto');
+  assert.equal(normalized.animationFps, 0);
+  assert.equal(normalized.composerWorkingBeamPalette, 'gemini');
+  assert.equal(normalized.composerWorkingBeamSpeed, 25);
+  assert.equal(normalized.composerWorkingBeamThickness, 200);
+  assert.equal(normalized.sidebarRunningBeamStyle, 'sweep');
+  assert.equal(normalized.sidebarRunningBeamPalette, 'sync');
+  assert.equal(normalized.sidebarRunningBeamSpeed, 155);
+  assert.equal(normalized.sidebarProjectLimit, 0);
+});
+
+test('mergeSettingsPatch and resetSettingsGroup preserve isolation and resist invalid inputs', () => {
+  const custom = mergeSettingsPatch(DEFAULT_SETTINGS, {
+    enabled: false,
+    language: 'zh-CN',
+    animationFps: 30,
+    composerWorkingBeam: true,
+    composerWorkingBeamPalette: 'neon',
+    sidebarProjectLimit: 10,
+    pinOverview: true,
+    unknownKey: 'ignored',
+  });
+
+  assert.equal(custom.enabled, false);
+  assert.equal(custom.language, 'zh-CN');
+  assert.equal(custom.animationFps, 30);
+  assert.equal(custom.composerWorkingBeam, true);
+  assert.equal(custom.composerWorkingBeamPalette, 'neon');
+  assert.equal(custom.sidebarProjectLimit, 10);
+  assert.equal(custom.pinOverview, true);
+  assert.equal('unknownKey' in custom, false);
+
+  // Invalid patch field must not clobber existing valid value
+  const kept = mergeSettingsPatch(custom, { animationFps: 999, composerWorkingBeamSpeed: 180 });
+  assert.equal(kept.animationFps, 30);
+  assert.equal(kept.composerWorkingBeamSpeed, 180);
+
+  // Reset effects only
+  const afterEffectsReset = resetSettingsGroup(kept, 'effects');
+  assert.equal(afterEffectsReset.animationFps, 0);
+  assert.equal(afterEffectsReset.composerWorkingBeam, false);
+  assert.equal(afterEffectsReset.composerWorkingBeamPalette, 'gemini');
+  assert.equal(afterEffectsReset.composerWorkingBeamSpeed, 100);
+  assert.equal(afterEffectsReset.enabled, false);
+  assert.equal(afterEffectsReset.language, 'zh-CN');
+  assert.equal(afterEffectsReset.sidebarProjectLimit, 10);
+  assert.equal(afterEffectsReset.pinOverview, true);
+
+  // Reset sidebar only
+  const afterSidebarReset = resetSettingsGroup(kept, 'sidebar');
+  assert.equal(afterSidebarReset.sidebarProjectLimit, 0);
+  assert.equal(afterSidebarReset.pinOverview, false);
+  assert.equal(afterSidebarReset.animationFps, 30);
+  assert.equal(afterSidebarReset.composerWorkingBeamPalette, 'neon');
+
+  // Invalid JSON fallback
+  assert.deepEqual(parseSettingsJson('{broken json'), DEFAULT_SETTINGS);
+  assert.deepEqual(parseSettingsJson('[1,2,3]'), DEFAULT_SETTINGS);
+});
+
+test('palettes and i18n produce exact stops, sync resolution, and bilingual copy', () => {
+  const stops = expandPaletteStops(['#000000', '#FFFFFF']);
+  assert.equal(stops.length, 6);
+  assert.equal(stops[0], '#000000');
+  assert.equal(stops[5], '#FFFFFF');
+  assert.match(stops[1], /^color-mix\(in srgb, #000000 80%, #FFFFFF 20%\)$/);
+
+  assert.equal(resolveEffectiveSidebarPalette('sync', 'aurora'), 'aurora');
+  assert.equal(resolveEffectiveSidebarPalette('neon', 'aurora'), 'neon');
+  assert.equal(getPaletteCssStops('accent').length, 6);
+  assert.equal(buildAccentGlPalette([0.5, 0.5, 0.5]).length, 4);
+
+  assert.equal(resolveLanguage('auto', 'zh-CN'), 'zh-CN');
+  assert.equal(resolveLanguage('auto', 'zh'), 'zh-CN');
+  assert.equal(resolveLanguage('auto', 'en-US'), 'en');
+  assert.equal(resolveLanguage('zh-CN', 'en-US'), 'zh-CN');
+  assert.equal(resolveLanguage('en', 'zh-CN'), 'en');
+
+  const tZh = createTranslator('zh-CN');
+  const tEn = createTranslator('en');
+  assert.equal(tZh('effects.group'), '流光与动效');
+  assert.equal(tEn('effects.group'), 'Beams & halos');
+  assert.equal(tEn('effects.animationFps.fps', { fps: 45 }), '45 FPS');
+});
+
+test('host settings store merges baseline precedence, recovers from corrupt JSON, and serializes atomic writes', async () => {
+  const dir = createTempDir();
+  try {
+    const filePath = path.join(dir, 'power-ui', 'settings.json');
+    // Corrupt JSON on disk fails open cleanly
+    const corruptStore = createSettingsStore(filePath, {
+      composerWorkingBeam: true,
+      composerWorkingBeamSpeed: 140,
+    });
+    assert.equal(corruptStore.get().composerWorkingBeam, true);
+    assert.equal(corruptStore.get().composerWorkingBeamSpeed, 140);
+
+    // Concurrent patches serialize cleanly via writeQueue without temp file leftovers
+    await Promise.all([
+      corruptStore.patch({ animationFps: 45 }),
+      corruptStore.patch({ composerWorkingBeamPalette: 'aurora' }),
+      corruptStore.patch({ pinOverview: true }),
+    ]);
+    await corruptStore.flush();
+
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'));
+    assert.equal(saved.animationFps, 45);
+    assert.equal(saved.composerWorkingBeamPalette, 'aurora');
+    assert.equal(saved.pinOverview, true);
+    assert.equal(saved.composerWorkingBeam, true);
+
+    const files = readdirSync(path.dirname(filePath));
+    assert.deepEqual(files, ['settings.json']);
+
+    // Persisted settings override initialConfig on next boot, while missing fields fall back to initialConfig
+    const reloaded = createSettingsStore(filePath, { taskbarBadge: false });
+    assert.equal(reloaded.get().animationFps, 45);
+    assert.equal(reloaded.get().composerWorkingBeamPalette, 'aurora');
+
+    // Corrupt persisted file resets gracefully on load
+    writeFileSync(filePath, '{{{corrupt', 'utf8');
+    const recovered = createSettingsStore(filePath, { composerGitBar: true });
+    assert.equal(recovered.get().composerGitBar, true);
+    assert.equal(recovered.get().animationFps, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host routes enforce auth, validation, size caps, and settings persistence', async () => {
+  const dir = createTempDir();
+  try {
+    const store = createSettingsStore(path.join(dir, 'settings.json'));
+    const handler = createRoutesHandler({ store, requireOwner: true });
+    const owner = { principal: { kind: 'owner' } };
+    const guest = { principal: { kind: 'guest' } };
+
+    // 403 for non-owner
+    const denied = createMockHttpPair({ method: 'GET', url: '/__pui/settings' });
+    await handler(denied.req, denied.res, guest);
+    const deniedRes = await denied.done;
+    assert.equal(deniedRes.status, 403);
+
+    // GET /__pui/settings
+    const getPair = createMockHttpPair({ method: 'GET', url: '/__pui/settings' });
+    await handler(getPair.req, getPair.res, owner);
+    const getRes = await getPair.done;
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.json().ok, true);
+    assert.equal(getRes.json().settings.animationFps, 0);
+
+    // PATCH /__pui/settings
+    const patchPair = createMockHttpPair({
+      method: 'PATCH',
+      url: '/__pui/settings',
+      body: { patch: { composerWorkingBeam: true, composerWorkingBeamSpeed: 165 } },
+    });
+    await handler(patchPair.req, patchPair.res, owner);
+    const patchRes = await patchPair.done;
+    assert.equal(patchRes.status, 200);
+    assert.equal(patchRes.json().settings.composerWorkingBeam, true);
+    assert.equal(patchRes.json().settings.composerWorkingBeamSpeed, 165);
+
+    // POST /__pui/settings/reset
+    const resetPair = createMockHttpPair({
+      method: 'POST',
+      url: '/__pui/settings/reset',
+      body: { group: 'effects' },
+    });
+    await handler(resetPair.req, resetPair.res, owner);
+    const resetRes = await resetPair.done;
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.json().settings.composerWorkingBeam, false);
+    assert.equal(resetRes.json().settings.composerWorkingBeamSpeed, 100);
+
+    // 400 invalid reset group
+    const badReset = createMockHttpPair({
+      method: 'POST',
+      url: '/__pui/settings/reset',
+      body: { group: 'unknown' },
+    });
+    await handler(badReset.req, badReset.res, owner);
+    assert.equal((await badReset.done).status, 400);
+
+    // 413 oversized payload (>256 KiB)
+    const oversized = createMockHttpPair({
+      method: 'PATCH',
+      url: '/__pui/settings',
+      body: 'x'.repeat(260 * 1024),
+    });
+    await handler(oversized.req, oversized.res, owner);
+    assert.equal((await oversized.done).status, 413);
+
+    // 405 wrong method
+    const badMethod = createMockHttpPair({ method: 'DELETE', url: '/__pui/settings' });
+    await handler(badMethod.req, badMethod.res, owner);
+    assert.equal((await badMethod.done).status, 405);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host apply() is fail-open in CLI mode and wires webServer + index-inject + settings.configure', () => {
+  const dir = createTempDir();
+  const prevHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = dir;
+  try {
+    // 1. CLI / headless mode (never calls inject callbacks for webServer/settings)
+    const listeners = new Map();
+    hostApply({
+      logger: { info() {}, warn() {} },
+      on(event, fn) {
+        listeners.set(event, fn);
+      },
+      inject() {
+        // Simulates headless profile where optional webServer/settings never become ready
+      },
+    });
+    const table = [];
+    listeners.get('webserver/index-inject')?.(table);
+    assert.equal(table.length, 1);
+    assert.equal(table[0].kind, 'global');
+    assert.equal(table[0].name, '__DSH_POWER_UI_BOOT__');
+    assert.equal(table[0].value.settings.enabled, true);
+
+    // 2. Full web profile mode
+    const registeredRoutes = [];
+    let unregistered = false;
+    let configuredAuto;
+    let configuredDisposed = false;
+    const effectCleanups = [];
+
+    hostApply({
+      fiber: { id: 'dsh-power-ui' },
+      logger: { info() {}, warn() {} },
+      on() {},
+      inject(services, cb) {
+        if (services.includes('webServer')) {
+          cb({
+            effect(fn) {
+              effectCleanups.push(fn());
+            },
+            webServer: {
+              register(route) {
+                registeredRoutes.push(route);
+                return () => {
+                  unregistered = true;
+                };
+              },
+            },
+          });
+        }
+        if (services.includes('settings')) {
+          cb({
+            effect(fn) {
+              effectCleanups.push(fn());
+            },
+            settings: {
+              configure(opts) {
+                configuredAuto = opts.auto;
+                return () => {
+                  configuredDisposed = true;
+                };
+              },
+            },
+          });
+        }
+      },
+    });
+
+    assert.equal(registeredRoutes.length, 1);
+    assert.equal(registeredRoutes[0].kind, 'prefix');
+    assert.equal(registeredRoutes[0].path, '/__pui');
+    assert.equal(registeredRoutes[0].auth, 'required');
+    assert.equal(configuredAuto, false);
+
+    for (const cleanup of effectCleanups) cleanup?.();
+    assert.equal(unregistered, true);
+    assert.equal(configuredDisposed, true);
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevHome;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dist/client.js loads via __ModuleLoader__, registers settings slots, syncs store, and disposes cleanly in jsdom', async () => {
+  const dom = new JSDOM('<!doctype html><html lang="zh-CN"><head></head><body></body></html>', {
+    url: 'http://127.0.0.1:3080/',
+  });
+
+  const prevGlobals = {
+    window: globalThis.window,
+    document: globalThis.document,
+    navigatorDesc: Object.getOwnPropertyDescriptor(globalThis, 'navigator'),
+    MutationObserver: globalThis.MutationObserver,
+  };
+
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: dom.window.navigator,
+  });
+  globalThis.MutationObserver = dom.window.MutationObserver;
+
+  try {
+    // 1. Test compiled dist/client.js bundle loading via __ModuleLoader__
+    const clientBundlePath = path.resolve('dist/client.js');
+    assert.equal(existsSync(clientBundlePath), true);
+    const clientCode = readFileSync(clientBundlePath, 'utf8');
+
+    let loadedDef;
+    dom.window.__ModuleLoader__ = {
+      load(def) {
+        loadedDef = def;
+      },
+    };
+    dom.window.__DSH_POWER_UI_BOOT__ = {
+      version: '1.0.0',
+      settings: {
+        composerWorkingBeam: true,
+        composerWorkingBeamPalette: 'aurora',
+        sidebarRunningBeam: true,
+        sidebarRunningGroup: true,
+      },
+    };
+
+    const scriptFn = new vm.Script(clientCode);
+    const contextified = vm.createContext({
+      window: dom.window,
+      document: dom.window.document,
+      navigator: dom.window.navigator,
+      localStorage: dom.window.localStorage,
+      MutationObserver: dom.window.MutationObserver,
+      AbortController: globalThis.AbortController,
+      console,
+      setTimeout,
+      clearTimeout,
+      fetch: async () => ({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          settings: { ...DEFAULT_SETTINGS, composerWorkingBeam: true, composerWorkingBeamPalette: 'aurora' },
+        }),
+      }),
+    });
+    scriptFn.runInContext(contextified);
+
+    assert.equal(loadedDef?.id, 'dsh-power-ui');
+    assert.equal(typeof loadedDef?.factory, 'function');
+
+    const reactMock = {
+      createElement(type, props, ...children) {
+        return { type, props: props ?? {}, children };
+      },
+      Fragment: Symbol('Fragment'),
+      useId: () => 'id-1',
+      useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+      useEffect: () => {},
+      useLayoutEffect: () => {},
+      useCallback: (fn) => fn,
+      useRef: (init) => ({ current: init }),
+      useSyncExternalStore: (_sub, getSnap) => getSnap(),
+    };
+    const reactDomMock = {
+      createPortal: (node) => node,
+    };
+
+    const reactDomClientMock = {
+      createRoot: () => ({ render() {}, unmount() {} }),
+    };
+
+    const pluginExports = loadedDef.factory((mod) => {
+      if (mod === 'react') return reactMock;
+      if (mod === 'react-dom') return reactDomMock;
+      if (mod === 'react-dom/client') return reactDomClientMock;
+      throw new Error(`Unexpected client require: ${mod}`);
+    });
+
+    assert.deepEqual([...pluginExports.inject], ['slots']);
+    assert.equal(typeof pluginExports.apply, 'function');
+
+    const activeRegistrations = new Map();
+    const ctxMock = {
+      slots: {
+        inject(slotName, factory) {
+          const disposeReg = factory();
+          return () => disposeReg?.();
+        },
+        register(options, component) {
+          const key = `${options.name}:${options.id}`;
+          activeRegistrations.set(key, { options, component });
+          return () => {
+            activeRegistrations.delete(key);
+          };
+        },
+      },
+    };
+
+    const disposePlugin = pluginExports.apply(ctxMock);
+    assert.equal(
+      Boolean(dom.window.document.head.querySelector('style[data-dsh-pui-style="settings"]')),
+      true,
+    );
+    assert.equal(activeRegistrations.has('settings.section:dsh-power-ui'), true);
+    assert.equal(activeRegistrations.has('settings.section.icon:dsh-power-ui'), true);
+
+    const sectionEntry = activeRegistrations.get('settings.section:dsh-power-ui');
+    assert.equal(sectionEntry.options.order, 80);
+    assert.equal(sectionEntry.options.label(), 'Power UI');
+
+    // Render component element and verify rendered VDOM tree contains key controls
+    const renderTree = (node) => {
+      if (node == null || typeof node === 'boolean') return '';
+      if (typeof node === 'string' || typeof node === 'number') return String(node);
+      if (Array.isArray(node)) return node.map(renderTree).join(' ');
+      if (typeof node.type === 'function') {
+        return renderTree(node.type({ ...node.props, children: node.children }));
+      }
+      const tid = node.props?.['data-testid'] ? `[${node.props['data-testid']}]` : '';
+      return `${tid} ${renderTree(node.children)}`;
+    };
+    const rendered = renderTree(sectionEntry.component({}));
+    assert.match(rendered, /dsh-pui-row-enabled/);
+    assert.match(rendered, /dsh-pui-drawer-composerWorkingBeam/);
+    assert.match(rendered, /dsh-pui-drawer-sidebarRunningBeam/);
+    assert.match(rendered, /dsh-pui-drawer-sidebarRunningGroup/);
+    assert.match(rendered, /dsh-pui-reset-effects/);
+    assert.match(rendered, /dsh-pui-reset-sidebar/);
+
+    const iconEntry = activeRegistrations.get('settings.section.icon:dsh-power-ui');
+    const iconVNode = iconEntry.component({ size: 16, active: true });
+    assert.ok(iconVNode);
+
+    // Dispose cleans up injected style and slot registrations completely
+    disposePlugin();
+    assert.equal(
+      dom.window.document.head.querySelector('style[data-dsh-pui-style="settings"]'),
+      null,
+    );
+    assert.equal(activeRegistrations.size, 0);
+
+    // 2. Test ClientStore optimistic update, host error surfacing, reset, and language auto-tracking
+    const calls = [];
+    let shouldFailNext = false;
+    const store = createClientStore(undefined, {
+      skipInitialFetch: true,
+      fetchImpl: async (url, init) => {
+        calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(init.body) : undefined });
+        if (shouldFailNext) {
+          return { ok: false, status: 500, json: async () => ({ ok: false }) };
+        }
+        if (url === '/__pui/settings' && init?.method === 'PATCH') {
+          return {
+            ok: true,
+            json: async () => ({
+              ok: true,
+              settings: mergeSettingsPatch(DEFAULT_SETTINGS, init?.body ? JSON.parse(init.body).patch : {}),
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ ok: true, settings: DEFAULT_SETTINGS }),
+        };
+      },
+    });
+
+    assert.equal(store.getSnapshot().resolvedLanguage, 'zh-CN');
+    assert.equal(store.getSnapshot().settings.composerWorkingBeamPalette, 'aurora');
+
+    store.setBeamPreview(true);
+    store.setSidebarBeamPreview(true);
+    assert.equal(store.getSnapshot().beamPreview, true);
+    assert.equal(store.getSnapshot().sidebarBeamPreview, true);
+
+    await store.update({ animationFps: 60 });
+    assert.equal(store.getSnapshot().settings.animationFps, 60);
+    assert.equal(calls.at(-1)?.url, '/__pui/settings');
+    assert.equal(JSON.parse(dom.window.localStorage.getItem(SETTINGS_STORAGE_KEY)).animationFps, 60);
+
+    shouldFailNext = true;
+    await store.update({ pinOverview: true });
+    assert.equal(store.getSnapshot().settings.pinOverview, true);
+    assert.ok(store.getSnapshot().error);
+
+    shouldFailNext = false;
+    await store.resetGroup('effects');
+    assert.equal(store.getSnapshot().error, null);
+    assert.equal(store.getSnapshot().beamPreview, false);
+    assert.equal(store.getSnapshot().sidebarBeamPreview, false);
+
+    dom.window.document.documentElement.lang = 'en-US';
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(store.getSnapshot().resolvedLanguage, 'en');
+
+    store.dispose();
+  } finally {
+    globalThis.window = prevGlobals.window;
+    globalThis.document = prevGlobals.document;
+    if (prevGlobals.navigatorDesc) {
+      Object.defineProperty(globalThis, 'navigator', prevGlobals.navigatorDesc);
+    }
+    globalThis.MutationObserver = prevGlobals.MutationObserver;
+    dom.window.close();
+  }
+});

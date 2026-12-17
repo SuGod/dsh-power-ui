@@ -1,0 +1,712 @@
+/**
+ * Composer Worktree & Git Branch Bar (`composerGitBar`):
+ * Mounts immediately above `[data-composer-card]`, probes `/__pui/git/context`,
+ * lets users open the folder natively (`/git/open-folder`), and switches branches safely
+ * via a `body`-portaled searchable branch popover (`/git/branches`, `/git/switch`).
+ */
+
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type {
+  GitBranchEntry,
+  GitBranchesResponse,
+  GitInspectResponse,
+  GitSwitchResponse,
+  WorkspaceGitContext,
+} from '../../host/git-context.ts';
+import type { DshBridge } from '../bridge.ts';
+import type { SessionScopedSlotProps } from '../dsh-contracts.d.ts';
+import { mountReactRoot, renderPortal, type ReactRootLike } from '../react-portal.ts';
+import type { ClientStore } from '../store.ts';
+
+export interface ComposerGitBarEnhancer {
+  sync(): void;
+  dispose(): void;
+}
+
+const MOUNT_ATTR = 'data-dsh-pui-git-bar-mount';
+
+function FolderIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2 4.2C2 3.54 2.54 3 3.2 3H6.1L7.5 4.5H12.8C13.46 4.5 14 5.04 14 5.7V11.8C14 12.46 13.46 13 12.8 13H3.2C2.54 13 2 12.46 2 11.8V4.2Z"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function WorktreeIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="4.5" cy="3.75" r="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="4.5" cy="12.25" r="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="11.5" cy="7.5" r="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M4.5 5.25V10.75M4.5 7.5H10"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function BranchIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="5" cy="4" r="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="5" cy="12" r="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="11.5" cy="6" r="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="M5 5.6V10.4M11.5 7.6C11.5 9.5 9.5 10 6.6 10"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path
+        d="M3 4.5L6 7.5L9 4.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 8.5L6.5 11.5L12.5 5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export async function fetchGitContext(
+  targetPath: string,
+  { force = false, fetchImpl = fetch }: { force?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<WorkspaceGitContext | null> {
+  if (!targetPath) return null;
+  const qs = new URLSearchParams({ path: targetPath, ...(force ? { force: '1' } : {}) });
+  const res = await fetchImpl(`/__pui/git/context?${qs.toString()}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+  });
+  if (!res.ok) return null;
+  const payload = (await res.json()) as GitInspectResponse;
+  return payload?.git ?? null;
+}
+
+export async function fetchBranches(
+  targetPath: string,
+  { fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {},
+): Promise<GitBranchesResponse> {
+  const qs = new URLSearchParams({ path: targetPath });
+  const res = await fetchImpl(`/__pui/git/branches?${qs.toString()}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+  });
+  return (await res.json()) as GitBranchesResponse;
+}
+
+export async function switchBranch(
+  targetPath: string,
+  branch: string,
+  { fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {},
+): Promise<GitSwitchResponse> {
+  const res = await fetchImpl('/__pui/git/switch', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: targetPath, branch }),
+  });
+  return (await res.json()) as GitSwitchResponse;
+}
+
+export async function openFolderOnHost(
+  targetPath: string,
+  { fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {},
+): Promise<void> {
+  if (!targetPath) return;
+  await fetchImpl('/__pui/git/open-folder', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: targetPath }),
+  });
+}
+
+function formatBranchDisplay(git: WorkspaceGitContext): string {
+  if (git.detached) {
+    return git.headSha ? `@${git.headSha}` : 'HEAD';
+  }
+  return git.branch || '';
+}
+
+export interface ComposerGitBarViewProps {
+  store: ClientStore;
+  bridge: DshBridge;
+  fetchImpl?: typeof fetch;
+}
+
+export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: ComposerGitBarViewProps) {
+  const storeSnap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const bridgeSnap = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot, bridge.getSnapshot);
+
+  const [git, setGit] = useState<WorkspaceGitContext | null>(null);
+  const [branchOpen, setBranchOpen] = useState(false);
+  const [branches, setBranches] = useState<GitBranchEntry[] | null>(null);
+  const [loadingBranches, setLoadingBranches] = useState(false);
+  const [switching, setSwitching] = useState('');
+  const [query, setQuery] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [popoverCoords, setPopoverCoords] = useState({ top: 0, left: 0 });
+
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const { settings } = storeSnap;
+  const activeRecord = bridgeSnap.mainSessionId
+    ? bridgeSnap.sessionsById.get(bridgeSnap.mainSessionId)
+    : undefined;
+  const activePath = activeRecord?.workspacePath ?? activeRecord?.cwd ?? '';
+  const enabled = Boolean(settings.enabled && settings.composerGitBar && activePath);
+
+  const refreshContext = useCallback(
+    async (force = false) => {
+      if (!enabled || !activePath) {
+        if (mountedRef.current) setGit(null);
+        return;
+      }
+      try {
+        const next = await fetchGitContext(activePath, { force, fetchImpl });
+        if (mountedRef.current) {
+          setGit(next);
+        }
+      } catch {
+        // Keep last known snapshot cleanly on transient network errors.
+      }
+    },
+    [enabled, activePath, fetchImpl],
+  );
+
+  useEffect(() => {
+    setBranchOpen(false);
+    setBranches(null);
+    setErrorMsg('');
+    void refreshContext(false);
+  }, [activePath, enabled, refreshContext]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (!document.hidden) void refreshContext(true);
+      }, 180);
+    };
+    const win = typeof window !== 'undefined' ? window : undefined;
+    win?.addEventListener?.('focus', scheduleRefresh);
+    document.addEventListener?.('visibilitychange', scheduleRefresh);
+    return () => {
+      if (timer) clearTimeout(timer);
+      win?.removeEventListener?.('focus', scheduleRefresh);
+      document.removeEventListener?.('visibilitychange', scheduleRefresh);
+    };
+  }, [enabled, refreshContext]);
+
+  const loadBranchList = useCallback(async () => {
+    if (!activePath) return;
+    setLoadingBranches(true);
+    setErrorMsg('');
+    try {
+      const res = await fetchBranches(activePath, { fetchImpl });
+      if (!mountedRef.current) return;
+      if (res.ok && Array.isArray(res.branches)) {
+        setBranches(res.branches);
+        if (res.git) setGit(res.git);
+      } else {
+        setBranches([]);
+        setErrorMsg(res.error ?? store.t('git.switchFailed'));
+      }
+    } catch {
+      if (mountedRef.current) {
+        setBranches([]);
+        setErrorMsg(store.t('git.switchFailed'));
+      }
+    } finally {
+      if (mountedRef.current) setLoadingBranches(false);
+    }
+  }, [activePath, fetchImpl, store]);
+
+  const updatePopoverPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const left = Math.max(8, Math.min(rect.left, vw - 292));
+    const top = Math.max(8, rect.top - 8);
+    setPopoverCoords({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!branchOpen) return;
+    setQuery('');
+    setErrorMsg('');
+    updatePopoverPosition();
+    void loadBranchList();
+    const t = setTimeout(() => {
+      searchRef.current?.focus?.();
+    }, 10);
+
+    const onPointerDown = (ev: Event) => {
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setBranchOpen(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setBranchOpen(false);
+        triggerRef.current?.focus?.();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', updatePopoverPosition);
+
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', updatePopoverPosition);
+    };
+  }, [branchOpen, loadBranchList, updatePopoverPosition]);
+
+  if (!enabled || !git) {
+    return null;
+  }
+
+  const folderLabel = git.isWorktree
+    ? git.worktreeName || git.folderName || git.repoName
+    : git.folderName || git.repoName;
+  const branchLabel = formatBranchDisplay(git);
+  if (!folderLabel && !branchLabel) {
+    return null;
+  }
+
+  const formatSwitchError = (res: GitSwitchResponse): string => {
+    if (res.code === 'CHECKOUT_CONFLICT') {
+      return res.error ? `${store.t('git.conflict')}: ${res.error}` : store.t('git.conflict');
+    }
+    if (res.code === 'OPERATION_IN_PROGRESS') {
+      return store.t('git.operationActive', { op: res.operation ?? git.operation ?? 'git' });
+    }
+    if (res.code === 'CHECKED_OUT_IN_WORKTREE') {
+      return store.t('git.occupiedIn', { path: res.checkedOutPath ?? '' });
+    }
+    return res.error ?? store.t('git.switchFailed');
+  };
+
+  const handleSelectBranch = async (item: GitBranchEntry) => {
+    if (!item || item.checkedOutPath || switching || git.operation) return;
+    if (item.current) {
+      setBranchOpen(false);
+      return;
+    }
+    setSwitching(item.name);
+    setErrorMsg('');
+    try {
+      const res = await switchBranch(git.path, item.name, { fetchImpl });
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        if (res.git) setGit(res.git);
+        setBranchOpen(false);
+        void refreshContext(true);
+      } else {
+        setErrorMsg(formatSwitchError(res));
+        void loadBranchList();
+      }
+    } catch {
+      if (mountedRef.current) setErrorMsg(store.t('git.switchFailed'));
+    } finally {
+      if (mountedRef.current) setSwitching('');
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  const filteredBranches = (branches ?? []).filter(
+    (b) =>
+      !q ||
+      b.name.toLowerCase().includes(q) ||
+      (b.checkedOutPath && b.checkedOutPath.toLowerCase().includes(q)),
+  );
+
+  const popoverNode =
+    branchOpen && typeof document !== 'undefined' && document.body
+      ? renderPortal(
+          <div
+            ref={popoverRef}
+            className="dsh-pui-git-pop"
+            role="dialog"
+            aria-label={store.t('git.switchBranch')}
+            data-testid="dsh-pui-composer-git-popover"
+            data-dsh-pui-git-popover="true"
+            style={{
+              left: `${popoverCoords.left}px`,
+              top: `${popoverCoords.top}px`,
+              transform: 'translateY(-100%)',
+            }}
+          >
+            <div className="dsh-pui-git-pop-search">
+              <SearchIcon />
+              <input
+                ref={searchRef}
+                type="text"
+                value={query}
+                data-testid="dsh-pui-composer-git-search"
+                placeholder={store.t('git.searchBranches')}
+                aria-label={store.t('git.searchBranches')}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="dsh-pui-git-pop-body" role="listbox" aria-label={store.t('git.switchBranch')}>
+              {git.repoName ? (
+                <div className="dsh-pui-git-pop-repo">
+                  <FolderIcon />
+                  <span title={git.gitRootPath || git.path}>{git.repoName}</span>
+                </div>
+              ) : null}
+
+              {git.operation ? (
+                <div className="dsh-pui-git-pop-notice">
+                  {store.t('git.operationActive', { op: git.operation })}
+                </div>
+              ) : null}
+
+              {errorMsg ? (
+                <div
+                  className="dsh-pui-git-pop-notice"
+                  data-tone="error"
+                  role="alert"
+                  data-testid="dsh-pui-composer-git-error"
+                >
+                  {errorMsg}
+                </div>
+              ) : null}
+
+              {loadingBranches && branches === null ? (
+                <div className="dsh-pui-git-pop-empty">{store.t('git.branchesLoading')}</div>
+              ) : null}
+
+              {!loadingBranches && branches !== null && filteredBranches.length === 0 ? (
+                <div className="dsh-pui-git-pop-empty">{store.t('git.noBranches')}</div>
+              ) : null}
+
+              {filteredBranches.map((item) => {
+                const occupied = Boolean(item.checkedOutPath);
+                const busy = switching === item.name;
+                const disabled = occupied || Boolean(switching) || Boolean(git.operation && !item.current);
+                return (
+                  <button
+                    key={item.name}
+                    type="button"
+                    role="option"
+                    aria-selected={item.current ? 'true' : 'false'}
+                    disabled={disabled}
+                    className="dsh-pui-git-branch-row"
+                    data-current={item.current ? 'true' : 'false'}
+                    data-testid={`dsh-pui-composer-git-branch-${item.name}`}
+                    onClick={() => void handleSelectBranch(item)}
+                  >
+                    <BranchIcon />
+                    <span className="dsh-pui-git-branch-main">
+                      <span className="dsh-pui-git-branch-title" title={item.name}>
+                        {item.name}
+                      </span>
+                      {occupied ? (
+                        <span className="dsh-pui-git-branch-sub" title={item.checkedOutPath}>
+                          {store.t('git.occupiedIn', { path: item.checkedOutPath })}
+                        </span>
+                      ) : null}
+                    </span>
+                    {busy ? (
+                      <span className="dsh-pui-git-branch-right">{store.t('git.switching')}</span>
+                    ) : item.current ? (
+                      <span className="dsh-pui-git-branch-right">
+                        <CheckIcon />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <div className="dsh-pui-git-pill" data-testid="dsh-pui-composer-git-pill">
+      {folderLabel ? (
+        <button
+          type="button"
+          className={`dsh-pui-git-item${git.missing ? '' : ' dsh-pui-git-item-btn'}`}
+          disabled={git.missing}
+          title={git.missing ? git.path : `${git.path} — ${store.t('git.openFolder')}`}
+          aria-label={`${folderLabel} — ${store.t('git.openFolder')}`}
+          data-testid="dsh-pui-composer-git-folder"
+          onClick={() => {
+            if (!git.missing) void openFolderOnHost(git.path, { fetchImpl }).catch(() => {});
+          }}
+        >
+          {git.isWorktree ? <WorktreeIcon /> : <FolderIcon />}
+          <span className="dsh-pui-git-name">{folderLabel}</span>
+          {git.isWorktree ? (
+            <span className="dsh-pui-git-tag" data-testid="dsh-pui-composer-git-wt-tag">
+              {store.t('git.worktree')}
+            </span>
+          ) : null}
+          {git.missing ? (
+            <span className="dsh-pui-git-tag" data-tone="error">
+              {store.t('git.missing')}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
+
+      {git.available && branchLabel ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="dsh-pui-git-trigger"
+          aria-expanded={branchOpen ? 'true' : 'false'}
+          aria-label={store.t('git.switchBranch')}
+          data-testid="dsh-pui-composer-git-trigger"
+          onClick={() => setBranchOpen((o) => !o)}
+        >
+          <BranchIcon />
+          <span className="dsh-pui-git-branch" title={branchLabel}>
+            {branchLabel}
+          </span>
+          {git.dirty ? (
+            <span
+              className="dsh-pui-git-dirty-dot"
+              title={store.t('git.dirty')}
+              data-testid="dsh-pui-composer-git-dirty"
+            />
+          ) : null}
+          {git.ahead > 0 ? (
+            <span className="dsh-pui-git-tag" title={store.t('git.ahead', { count: git.ahead })}>
+              ↑{git.ahead}
+            </span>
+          ) : null}
+          {git.behind > 0 ? (
+            <span className="dsh-pui-git-tag" title={store.t('git.behind', { count: git.behind })}>
+              ↓{git.behind}
+            </span>
+          ) : null}
+          {git.operation ? (
+            <span className="dsh-pui-git-tag" data-tone="warn">
+              {git.operation}
+            </span>
+          ) : null}
+          <ChevronDownIcon />
+        </button>
+      ) : null}
+
+      {popoverNode}
+    </div>
+  );
+}
+
+const selectSelf = <T,>(snapshot: T): T => snapshot;
+
+/** Light telemetry probe registered in `conversation.composer.dock` to capture active session context. */
+export function createComposerDockProbeComponent({
+  bridge,
+}: {
+  bridge: DshBridge;
+}): React.ComponentType<SessionScopedSlotProps> {
+  return function ComposerDockProbeComponent(props: SessionScopedSlotProps) {
+    const sessionsSnap = props.useSessions?.(selectSelf);
+    const workspacesSnap = props.useWorkspaces?.(selectSelf);
+    const statusesMap = props.useSessionStatus?.(selectSelf);
+
+    useEffect(() => {
+      if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
+    }, [sessionsSnap]);
+
+    useEffect(() => {
+      if (workspacesSnap) bridge.setWorkspacesSnapshot(workspacesSnap);
+    }, [workspacesSnap]);
+
+    useEffect(() => {
+      if (statusesMap) bridge.setSessionStatuses(statusesMap);
+    }, [statusesMap]);
+
+    return null;
+  };
+}
+
+export function createComposerGitBarEnhancer({
+  store,
+  bridge,
+  doc = typeof document !== 'undefined' ? document : undefined,
+}: {
+  store: ClientStore;
+  bridge: DshBridge;
+  doc?: Document;
+}): ComposerGitBarEnhancer {
+  let disposed = false;
+  let mountContainer: HTMLElement | null = null;
+  let reactRoot: ReactRootLike | null = null;
+  let observer: MutationObserver | null = null;
+
+  function unmountPortal(): void {
+    if (reactRoot) {
+      try {
+        reactRoot.unmount();
+      } catch {
+        // Ignore unmount errors.
+      }
+      reactRoot = null;
+    }
+    if (mountContainer) {
+      try {
+        mountContainer.remove();
+      } catch {
+        // Ignore DOM removal errors.
+      }
+      mountContainer = null;
+    }
+  }
+
+  function sync(): void {
+    if (disposed || !doc) return;
+
+    const { settings } = store.getSnapshot();
+    const snap = bridge.getSnapshot();
+    const record = snap.mainSessionId ? snap.sessionsById.get(snap.mainSessionId) : undefined;
+    const hasPath = Boolean(record?.workspacePath ?? record?.cwd);
+
+    if (!settings.enabled || !settings.composerGitBar || !hasPath) {
+      unmountPortal();
+      return;
+    }
+
+    const card = doc.querySelector<HTMLElement>('[data-composer-card]');
+    const parent = card?.parentElement;
+    if (!card || !parent) {
+      unmountPortal();
+      return;
+    }
+
+    if (!mountContainer || mountContainer.parentElement !== parent || mountContainer.nextElementSibling !== card) {
+      unmountPortal();
+      mountContainer = doc.createElement('div');
+      mountContainer.setAttribute(MOUNT_ATTR, 'true');
+      parent.insertBefore(mountContainer, card);
+    }
+
+    if (!reactRoot) {
+      reactRoot = mountReactRoot(mountContainer);
+    }
+    if (reactRoot) {
+      reactRoot.render(
+        React.createElement(ComposerGitBarView, {
+          store,
+          bridge,
+        }),
+      );
+    }
+  }
+
+  const unsubStore = store.subscribe(sync);
+  const unsubBridge = bridge.subscribe(sync);
+
+  const MutationObserverCtor =
+    doc?.defaultView?.MutationObserver ??
+    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
+  if (MutationObserverCtor && doc?.body) {
+    observer = new MutationObserverCtor((records) => {
+      const relevant = records.some((r) => {
+        const target = r.target as Element | null;
+        return (
+          !target?.hasAttribute?.(MOUNT_ATTR) &&
+          !target?.closest?.(`[${MOUNT_ATTR}="true"]`) &&
+          !target?.hasAttribute?.('data-dsh-pui-git-popover')
+        );
+      });
+      if (relevant) sync();
+    });
+    observer.observe(doc.body, { childList: true, subtree: true });
+  }
+
+  sync();
+
+  return {
+    sync,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      unsubStore();
+      unsubBridge();
+      observer?.disconnect();
+      observer = null;
+      unmountPortal();
+      if (doc) {
+        for (const stale of doc.querySelectorAll(`[${MOUNT_ATTR}="true"]`)) {
+          stale.remove();
+        }
+        for (const stalePop of doc.querySelectorAll('[data-dsh-pui-git-popover="true"]')) {
+          stalePop.remove();
+        }
+      }
+    },
+  };
+}

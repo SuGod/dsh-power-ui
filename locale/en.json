@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Power UI",
+    "description": "Working border beams, sidebar running monitor, and workspace layout enhancements for DeepSeek Harness. Configure in Settings -> Power UI; turn off to restore default appearance.",
+    "detail": "docs/DETAIL.md"
+  }
+}

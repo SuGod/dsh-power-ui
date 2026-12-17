@@ -1,0 +1,13 @@
+# Reference repository (read-only, never commit)
+reference/
+
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

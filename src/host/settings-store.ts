@@ -1,0 +1,124 @@
+/**
+ * Host-side atomic JSON persistence for `dsh-power-ui` settings.
+ * Stores settings under `$DSH_HOME/power-ui/settings.json` (never modifying profile `cordis.patch.yml`).
+ */
+
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  DEFAULT_SETTINGS,
+  mergeSettingsPatch,
+  normalizeSettings,
+  resetSettingsGroup,
+  type PowerUiSettings,
+  type SettingsResetGroup,
+} from '../shared/settings.ts';
+
+export interface HostStoreContextLike {
+  app?: {
+    dataDir?: string;
+  };
+}
+
+export interface SettingsStore {
+  readonly filePath: string;
+  get(): PowerUiSettings;
+  patch(patch: unknown): Promise<PowerUiSettings>;
+  reset(group: SettingsResetGroup): Promise<PowerUiSettings>;
+  flush(): Promise<void>;
+}
+
+/**
+ * Resolves the settings file path inside `$DSH_HOME/power-ui/settings.json`
+ * (or `~/.dsh/power-ui/settings.json`).
+ */
+export function resolveStorePath(_ctx?: HostStoreContextLike): string {
+  const envHome = process.env.DSH_HOME?.trim();
+  const baseDir = envHome && envHome.length > 0 ? envHome : path.join(os.homedir(), '.dsh');
+  return path.join(baseDir, 'power-ui', 'settings.json');
+}
+
+function readInitialJsonObject(filePath: string): Record<string, unknown> | undefined {
+  if (!existsSync(filePath)) return undefined;
+  try {
+    const raw = readFileSync(filePath, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Fail-open on corrupt or unreadable settings.json: retain defaults cleanly.
+  }
+  return undefined;
+}
+
+async function writeJsonAtomic(filePath: string, payload: PowerUiSettings): Promise<void> {
+  const dir = path.dirname(filePath);
+  await mkdir(dir, { recursive: true });
+  const tmpPath = path.join(dir, `.settings.tmp.${process.pid}.${randomUUID()}`);
+  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
+  try {
+    await writeFile(tmpPath, serialized, 'utf8');
+    await rename(tmpPath, filePath);
+  } catch (err) {
+    try {
+      await rm(tmpPath, { force: true });
+    } catch {
+      // Ignore cleanup errors after failed write/rename.
+    }
+    throw err;
+  }
+}
+
+/**
+ * Creates a serialized, atomic settings store with priority:
+ * `DEFAULT_SETTINGS` <- `initialConfig` <- persisted `settings.json`.
+ */
+export function createSettingsStore(
+  filePath: string,
+  initialConfig?: Record<string, unknown>,
+): SettingsStore {
+  const baseline = initialConfig
+    ? mergeSettingsPatch({ ...DEFAULT_SETTINGS }, initialConfig)
+    : { ...DEFAULT_SETTINGS };
+  const persisted = readInitialJsonObject(filePath);
+  let current: PowerUiSettings = persisted
+    ? mergeSettingsPatch(baseline, persisted)
+    : normalizeSettings(baseline);
+
+  let writeQueue: Promise<void> = Promise.resolve();
+
+  const enqueueWrite = (computeNext: () => PowerUiSettings): Promise<PowerUiSettings> => {
+    const run = writeQueue.then(async () => {
+      const next = computeNext();
+      await writeJsonAtomic(filePath, next);
+      current = next;
+      return { ...current };
+    });
+    // Keep the queue alive even if a write fails so subsequent calls are not permanently rejected.
+    writeQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
+  return {
+    filePath,
+    get(): PowerUiSettings {
+      return { ...current };
+    },
+    patch(patchData: unknown): Promise<PowerUiSettings> {
+      return enqueueWrite(() => mergeSettingsPatch(current, patchData));
+    },
+    reset(group: SettingsResetGroup): Promise<PowerUiSettings> {
+      return enqueueWrite(() => resetSettingsGroup(current, group));
+    },
+    flush(): Promise<void> {
+      return writeQueue;
+    },
+  };
+}

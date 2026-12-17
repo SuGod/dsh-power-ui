@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Power UI（动效与侧栏）",
+    "description": "为 DeepSeek Harness 提供输入框流光、侧栏运行监控分组与工作区布局增强。可在「设置 → Power UI」中配置，关闭后即恢复默认界面。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
