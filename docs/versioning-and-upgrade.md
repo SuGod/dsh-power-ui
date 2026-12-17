@@ -75,7 +75,7 @@
 ### 方式 B：通过 npm（`dsh-power-ui`）直接安装与一键更新
 
 - 仓库 `package.json` 已移除 `"private": true` 并配置完整 `repository`、`homepage` 与 `vX.Y.Z` Git 标签规范；
-- 上架 npm 后，用户在「添加插件」输入 `dsh-power-ui` 即可通过 npm 官方源或中国大陆 `npmmirror` 安装，并在插件详情页直接使用 DSH 原生的 **版本 / 检查更新 / 更新到** 按钮一键升级；
+- 当前已发布至 npm（`dsh-power-ui`），用户在「添加插件」输入 `dsh-power-ui` 即可通过 npm 官方源或中国大陆 `npmmirror` 安装，并在插件详情页直接使用 DSH 原生的 **版本 / 检查更新 / 更新到** 按钮一键升级；
 - 在 GitHub 仓库 Secrets 配置 `NPM_TOKEN` 后，[.github/workflows/release.yml](../.github/workflows/release.yml) 会在每次推送 `v*` tag 时同步执行 `npm publish --access public`。
 
 ### 方式 C：本地源码链接调试 (`link:`) & 自定义插件市场

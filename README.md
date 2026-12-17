@@ -2,7 +2,7 @@
 
 为 **DeepSeek Harness（DSH `^0.3.0-rc.2`，已在 `0.3.0-rc.3` 实机验证）** 打造的界面增强组合包：提供 **WebGL 输入框流光、侧栏运行监控分组、Codex 风格推理等级滑条、工作区 Git 分支胶囊、工作区布局增强** 以及原生风格的 **Power UI 设置页**。
 
-- 插件包名 / Cordis ID：`dsh-power-ui`
+- 插件包名 / Cordis ID：`dsh-power-ui`（[npm](https://www.npmjs.com/package/dsh-power-ui) · [GitHub Releases](https://github.com/SuGod/dsh-power-ui/releases)）
 - 适配版本：DeepSeek Harness `^0.3.0-rc.2`（已实测 `0.3.0-rc.3` Web / Desktop）
 - 前置依赖：`Node.js >= 22`；若使用输入框 Git 分支切换胶囊，需本机已安装 `git`
 - 版本记录：[CHANGELOG.md](CHANGELOG.md) · 升级机制：[docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md)
@@ -60,17 +60,27 @@
 
 ## 安装方式（DSH「添加插件」直接安装）
 
-打开 DeepSeek Harness，进入 **插件 → 添加插件**，任选以下方式之一即可直接安装：
+打开 DeepSeek Harness，进入 **插件 → 添加插件**，推荐直接输入 npm 包名安装：
 
-### 方式一：通过 GitHub 仓库直接安装（立即可用）
+### 方式一：通过 npm 包名直接安装（推荐）
 
-在「添加插件」输入框中填入：
+在「添加插件」输入框中直接填入（DSH 会自动在 npm 官方源与中国大陆 `npmmirror` 镜像间择优下载，安装后可直接在插件页使用原生 **版本 / 检查更新 / 更新** 功能）：
+
+```text
+dsh-power-ui
+```
+
+> **提示**：如遇到刚发版时个别国内镜像尚未同步、提示未找到版本，可在弹窗右下角将「安装源」切换为 **npm 官方源**后重试。
+
+### 方式二：通过 GitHub 仓库直接安装
+
+在「添加插件」输入框中填入 GitHub 仓库短址：
 
 ```text
 github:SuGod/dsh-power-ui
 ```
 
-或指定发布版本标签：
+或指定版本标签：
 
 ```text
 github:SuGod/dsh-power-ui#v0.1.0
@@ -78,19 +88,9 @@ github:SuGod/dsh-power-ui#v0.1.0
 
 > 仓库已随版本提交预编译的 `dist/host.js` 与 `dist/client.js`，安装时无需运行构建脚本。
 
-### 方式二：通过 npm 包名直接安装（上架 npm 后可用）
-
-在「添加插件」输入框中直接填入包名（DSH 会自动在 npm 官方源与中国大陆 `npmmirror` 镜像间择优下载，并支持插件页原生「检查更新 / 更新到」按钮）：
-
-```text
-dsh-power-ui
-```
-
-> 若提示未找到包（表示当前尚未发布至 npm），请先使用上方 `github:SuGod/dsh-power-ui` 或下方 GitHub Release `.tgz` 链接安装。
-
 ### 方式三：通过 GitHub Release 压缩包或本地目录安装
 
-在「添加插件」输入框粘贴最新 Release 产物直链（或在本地目录安装）：
+在「添加插件」输入框粘贴最新 Release 产物直链（或填入本地插件目录路径）：
 
 ```text
 https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
@@ -99,11 +99,11 @@ https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.
 或使用 DSH CLI：
 
 ```bash
+# 从 npm 安装（推荐）
+dsh plugin --profile web add dsh-power-ui
+
 # 从 GitHub 仓库安装
 dsh plugin --profile web add github:SuGod/dsh-power-ui#v0.1.0
-
-# 从 npm 安装（上架 npm 后）
-dsh plugin --profile web add dsh-power-ui
 
 # 从 GitHub Release 压缩包或本地打包安装
 dsh plugin --profile web add ./dsh-power-ui-0.1.0.tgz
@@ -113,14 +113,14 @@ dsh plugin --profile web add ./dsh-power-ui-0.1.0.tgz
 
 ## 插件升级与回退
 
-依据 DSH 插件管理器规则，升级方式随安装来源而定（配置文件 `$DSH_HOME/power-ui/settings.json` 会在升级后自动保留并兼容迁移）：
+依据 DSH 插件管理器规则，配置文件 `$DSH_HOME/power-ui/settings.json` 会在升级后自动保留并兼容迁移，升级步骤随安装来源而定：
 
-- **从 npm 安装的用户**：在 DSH **插件 → Power UI** 详情页底部点击 **检查更新 → 更新** 即可一键升级；或执行 `dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add dsh-power-ui@latest`。
+- **从 npm 安装的用户（推荐）**：在 DSH **插件 → Power UI** 详情页底部点击 **检查更新 → 更新** 即可一键升级；CLI 用户可执行 `dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add dsh-power-ui@latest`。
 - **从 GitHub 仓库 / `.tgz` 安装的用户**：在 DSH **插件**页点击 **卸载**，再点击 **添加插件** 安装新版；或执行：
   ```bash
   dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add github:SuGod/dsh-power-ui
   ```
-- 若要体验最新 `0.1.0` 发布压缩包升级：
+- 从 Release 压缩包升级到指定版本（以 `0.1.0` 为例）：
   ```bash
   dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
   ```
