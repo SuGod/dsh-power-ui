@@ -635,4 +635,5 @@ export function apply(ctx: ClientContext): () => void {
 
 - 可行性依据：[《T3Code 主题设置功能调研与 dsh-power-ui 实现可行性评估》](./t3code-theme-settings-research.md)
 - 详细开发计划：[《T3Code 主题设置 · 详细开发计划方案》](./t3code-theme-development-plan.md)
+- 源码级技术笔记（补充）：[《T3 Code「Appearance & themes」源码级技术笔记》](./research/t3code-theme-system.md)
 - 状态：**规划稿，未改产品代码**。另配两张 SVG 原型：[主界面](./assets/t3code-theme/prototype-settings-main.svg)、[状态机与数据流](./assets/t3code-theme/prototype-states.svg)。
