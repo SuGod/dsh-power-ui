@@ -12,6 +12,14 @@ import type {
   UiWorkspaceServiceLike,
   WorkspaceSnapshotLike,
 } from './dsh-contracts.d.ts';
+import {
+  equalBridgeSessionList,
+  equalBridgeSessionStatuses,
+  equalBridgeWorkspaceList,
+  selectBridgeSessionList,
+  selectBridgeSessionStatuses,
+  selectBridgeWorkspaceList,
+} from './bridge-selectors.ts';
 
 export interface BridgeSessionStatus {
   readonly running: boolean;
@@ -89,7 +97,7 @@ function basenameOfPath(targetPath: string | undefined): string {
 function countSubagentsForSession(
   sessionId: string,
   summary: SessionSummaryLike,
-  allSessions: Readonly<Record<string, SessionSummaryLike>>,
+  runningSubagentCounts: ReadonlyMap<string, number>,
 ): number {
   let count = 0;
   const catalog = summary.projectionValues?.subagentCatalog;
@@ -99,12 +107,7 @@ function countSubagentsForSession(
     }
     if (count > 0) return count;
   }
-  for (const child of Object.values(allSessions)) {
-    if (child && child.origin === 'subagent' && child.parentId === sessionId && child.running) {
-      count += 1;
-    }
-  }
-  return count;
+  return runningSubagentCounts.get(sessionId) ?? 0;
 }
 
 function resolveMainRowSessionId(
@@ -200,6 +203,14 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
     const mainSessionId = resolveMainRowSessionId(byId, composerProbe);
     const sessionsById = new Map<string, BridgeSessionRecord>();
     const sigParts: string[] = [`main=${mainSessionId ?? ''}`];
+    // One pass builds the parent -> running-subagent count index. The old code
+    // re-scanned all sessions for every id (O(N^2)) on every publish.
+    const runningSubagentCounts = new Map<string, number>();
+    for (const child of Object.values(byId)) {
+      if (child && child.origin === 'subagent' && child.parentId && child.running) {
+        runningSubagentCounts.set(child.parentId, (runningSubagentCounts.get(child.parentId) ?? 0) + 1);
+      }
+    }
 
     const allIds = new Set<string>([
       ...(sessionsState?.ids ?? []),
@@ -224,7 +235,9 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
       );
       const completionUnread = Boolean(statusEntry?.completionUnread);
       const completionFailed = Boolean(statusEntry?.completionFailed);
-      const activeSubagentCount = summary ? countSubagentsForSession(id, summary, byId) : 0;
+      const activeSubagentCount = summary
+        ? countSubagentsForSession(id, summary, runningSubagentCounts)
+        : 0;
 
       const wsInfo = sessionToWorkspace.get(id);
       const workspacePath = wsInfo?.path ?? summary?.cwd ?? (composerProbe?.sessionId === id ? composerProbe.workspacePath : undefined);
@@ -286,6 +299,29 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
     });
   }
 
+  /**
+   * Compares the relevant fields against the stored light DTO and projects only on real
+   * changes, so raw DSH snapshots (with projectionsBySession) are never retained and
+   * projection-only frames allocate nothing.
+   */
+  function applySessionsSnapshot(raw: SessionListStateLike): void {
+    if (sessionsState && equalBridgeSessionList(sessionsState, raw)) return;
+    sessionsState = selectBridgeSessionList(raw);
+    publishIfChanged();
+  }
+
+  function applyWorkspacesSnapshot(raw: WorkspaceSnapshotLike): void {
+    if (workspacesState && equalBridgeWorkspaceList(workspacesState, raw)) return;
+    workspacesState = selectBridgeWorkspaceList(raw);
+    publishIfChanged();
+  }
+
+  function applySessionStatuses(raw: ReadonlyMap<string, SessionStatusLike>): void {
+    if (statusesMap && equalBridgeSessionStatuses(statusesMap, raw)) return;
+    statusesMap = selectBridgeSessionStatuses(raw);
+    publishIfChanged();
+  }
+
   function publishIfChanged(): void {
     if (disposed) return;
     const next = buildSnapshot();
@@ -303,12 +339,12 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
   const attachSessions = (svc: { list?: ObservableSnapshotLike<SessionListStateLike> } | undefined): (() => void) | void => {
     if (!svc?.list || disposed) return;
     try {
-      sessionsState = svc.list.getSnapshot();
+      const raw = svc.list.getSnapshot();
+      if (raw) applySessionsSnapshot(raw);
       const unsub = svc.list.subscribe(() => {
-        sessionsState = svc.list?.getSnapshot();
-        publishIfChanged();
+        const next = svc.list?.getSnapshot();
+        if (next) applySessionsSnapshot(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return undefined;
@@ -318,12 +354,12 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
   const attachWorkspaces = (svc: { list?: ObservableSnapshotLike<WorkspaceSnapshotLike> } | undefined): (() => void) | void => {
     if (!svc?.list || disposed) return;
     try {
-      workspacesState = svc.list.getSnapshot();
+      const raw = svc.list.getSnapshot();
+      if (raw) applyWorkspacesSnapshot(raw);
       const unsub = svc.list.subscribe(() => {
-        workspacesState = svc.list?.getSnapshot();
-        publishIfChanged();
+        const next = svc.list?.getSnapshot();
+        if (next) applyWorkspacesSnapshot(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return undefined;
@@ -333,12 +369,12 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
   const attachStatus = (svc: ObservableSnapshotLike<ReadonlyMap<string, SessionStatusLike>> | undefined): (() => void) | void => {
     if (!svc || disposed) return;
     try {
-      statusesMap = svc.getSnapshot();
+      const raw = svc.getSnapshot();
+      if (raw) applySessionStatuses(raw);
       const unsub = svc.subscribe(() => {
-        statusesMap = svc.getSnapshot();
-        publishIfChanged();
+        const next = svc.getSnapshot();
+        if (next) applySessionStatuses(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return undefined;
@@ -405,19 +441,13 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
       };
     },
     setSessionsSnapshot(next: SessionListStateLike): void {
-      if (next === sessionsState) return;
-      sessionsState = next;
-      publishIfChanged();
+      applySessionsSnapshot(next);
     },
     setWorkspacesSnapshot(next: WorkspaceSnapshotLike): void {
-      if (next === workspacesState) return;
-      workspacesState = next;
-      publishIfChanged();
+      applyWorkspacesSnapshot(next);
     },
     setSessionStatuses(next: ReadonlyMap<string, SessionStatusLike>): void {
-      if (next === statusesMap) return;
-      statusesMap = next;
-      publishIfChanged();
+      applySessionStatuses(next);
     },
     reportComposerSession(report: ComposerProbeReport | null): void {
       const same =

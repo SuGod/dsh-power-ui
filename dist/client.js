@@ -41,6 +41,135 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var import_react10 = __toESM(require("react"), 1);
 
+// src/client/bridge-selectors.ts
+function projectSummary(summary) {
+  const projectionValues = summary.projectionValues;
+  const catalog = projectionValues?.subagentCatalog;
+  return {
+    id: summary.id,
+    title: summary.title,
+    displayTitle: summary.displayTitle,
+    cwd: summary.cwd,
+    origin: summary.origin,
+    parentId: summary.parentId,
+    running: summary.running,
+    blank: summary.blank,
+    retainedBy: summary.retainedBy ? { mainView: summary.retainedBy.mainView } : void 0,
+    updatedAt: summary.updatedAt,
+    createdAt: summary.createdAt,
+    projectionValues: projectionValues?.createdAt !== void 0 || catalog !== void 0 ? {
+      createdAt: projectionValues?.createdAt,
+      subagentCatalog: catalog === void 0 ? void 0 : catalog.map((entry) => ({ running: entry?.running }))
+    } : void 0
+  };
+}
+function selectBridgeSessionList(snapshot) {
+  const byId = {};
+  for (const key of Object.keys(snapshot.byId ?? {})) {
+    const summary = snapshot.byId[key];
+    if (summary) byId[key] = projectSummary(summary);
+  }
+  return {
+    phase: snapshot.phase,
+    ids: snapshot.ids ? [...snapshot.ids] : [],
+    byId
+  };
+}
+function sameNumberOrString(a, b) {
+  return a === b;
+}
+function sameSummary(a, b) {
+  const ac = a.projectionValues?.subagentCatalog;
+  const bc = b.projectionValues?.subagentCatalog;
+  if (ac === void 0 !== (bc === void 0)) return false;
+  if (ac !== void 0 && bc !== void 0) {
+    if (ac.length !== bc.length) return false;
+    for (let i = 0; i < ac.length; i += 1) {
+      if (Boolean(ac[i]?.running) !== Boolean(bc[i]?.running)) return false;
+    }
+  }
+  return a.id === b.id && a.title === b.title && a.displayTitle === b.displayTitle && a.cwd === b.cwd && a.origin === b.origin && a.parentId === b.parentId && a.running === b.running && a.blank === b.blank && a.retainedBy?.mainView === b.retainedBy?.mainView && a.updatedAt === b.updatedAt && sameNumberOrString(a.createdAt, b.createdAt) && sameNumberOrString(a.projectionValues?.createdAt, b.projectionValues?.createdAt);
+}
+function equalBridgeSessionList(a, b) {
+  if (a === b) return true;
+  if (a.phase !== b.phase || a.ids.length !== b.ids.length) return false;
+  for (let i = 0; i < a.ids.length; i += 1) {
+    if (a.ids[i] !== b.ids[i]) return false;
+  }
+  const aKeys = Object.keys(a.byId);
+  const bKeys = Object.keys(b.byId);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    const aSummary = a.byId[key];
+    const bSummary = b.byId[key];
+    if (!aSummary || !bSummary || !sameSummary(aSummary, bSummary)) return false;
+  }
+  return true;
+}
+function projectWorkspace(workspace) {
+  return {
+    workspaceId: workspace.workspaceId,
+    path: workspace.path,
+    title: workspace.title,
+    sessionIds: workspace.sessionIds ? [...workspace.sessionIds] : void 0
+  };
+}
+function selectBridgeWorkspaceList(snapshot) {
+  return {
+    items: (snapshot.items ?? []).map(projectWorkspace),
+    archivedSessionIds: snapshot.archivedSessionIds ? [...snapshot.archivedSessionIds] : void 0,
+    pinnedSessionIds: snapshot.pinnedSessionIds ? [...snapshot.pinnedSessionIds] : void 0
+  };
+}
+function sameOptionalStringArray(a, b) {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) if (left[i] !== right[i]) return false;
+  return true;
+}
+function equalBridgeWorkspaceList(a, b) {
+  if (a === b) return true;
+  if (!sameOptionalStringArray(a.archivedSessionIds, b.archivedSessionIds)) return false;
+  if (!sameOptionalStringArray(a.pinnedSessionIds, b.pinnedSessionIds)) return false;
+  if (a.items.length !== b.items.length) return false;
+  for (let i = 0; i < a.items.length; i += 1) {
+    const left = a.items[i];
+    const right = b.items[i];
+    if (!left || !right) return false;
+    if (left.workspaceId !== right.workspaceId || left.path !== right.path || left.title !== right.title || !sameOptionalStringArray(left.sessionIds, right.sessionIds)) {
+      return false;
+    }
+  }
+  return true;
+}
+function projectStatus(status) {
+  return {
+    running: status.running,
+    pendingInteraction: status.pendingInteraction,
+    completionUnread: status.completionUnread,
+    completionFailed: status.completionFailed
+  };
+}
+function selectBridgeSessionStatuses(statuses) {
+  const next = /* @__PURE__ */ new Map();
+  for (const [id, status] of statuses) {
+    if (status) next.set(id, projectStatus(status));
+  }
+  return next;
+}
+function equalBridgeSessionStatuses(a, b) {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const [id, left] of a) {
+    const right = b.get(id);
+    if (!right || left.running !== right.running || left.pendingInteraction !== right.pendingInteraction || left.completionUnread !== right.completionUnread || left.completionFailed !== right.completionFailed) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // src/client/bridge.ts
 function toTimestampMs(value, fallback) {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
@@ -58,7 +187,7 @@ function basenameOfPath(targetPath) {
   const idx = Math.max(cleaned.lastIndexOf("/"), cleaned.lastIndexOf("\\"));
   return idx >= 0 ? cleaned.slice(idx + 1) : cleaned;
 }
-function countSubagentsForSession(sessionId, summary, allSessions) {
+function countSubagentsForSession(sessionId, summary, runningSubagentCounts) {
   let count = 0;
   const catalog = summary.projectionValues?.subagentCatalog;
   if (Array.isArray(catalog)) {
@@ -67,12 +196,7 @@ function countSubagentsForSession(sessionId, summary, allSessions) {
     }
     if (count > 0) return count;
   }
-  for (const child of Object.values(allSessions)) {
-    if (child && child.origin === "subagent" && child.parentId === sessionId && child.running) {
-      count += 1;
-    }
-  }
-  return count;
+  return runningSubagentCounts.get(sessionId) ?? 0;
 }
 function resolveMainRowSessionId(byId, probeReport) {
   let current = Object.values(byId).find((row) => (row.retainedBy?.mainView ?? 0) > 0);
@@ -144,6 +268,12 @@ function createDshBridge(ctx) {
     const mainSessionId = resolveMainRowSessionId(byId, composerProbe);
     const sessionsById = /* @__PURE__ */ new Map();
     const sigParts = [`main=${mainSessionId ?? ""}`];
+    const runningSubagentCounts = /* @__PURE__ */ new Map();
+    for (const child of Object.values(byId)) {
+      if (child && child.origin === "subagent" && child.parentId && child.running) {
+        runningSubagentCounts.set(child.parentId, (runningSubagentCounts.get(child.parentId) ?? 0) + 1);
+      }
+    }
     const allIds = /* @__PURE__ */ new Set([
       ...sessionsState?.ids ?? [],
       ...Object.keys(byId),
@@ -160,7 +290,7 @@ function createDshBridge(ctx) {
       );
       const completionUnread = Boolean(statusEntry?.completionUnread);
       const completionFailed = Boolean(statusEntry?.completionFailed);
-      const activeSubagentCount = summary ? countSubagentsForSession(id, summary, byId) : 0;
+      const activeSubagentCount = summary ? countSubagentsForSession(id, summary, runningSubagentCounts) : 0;
       const wsInfo = sessionToWorkspace.get(id);
       const workspacePath = wsInfo?.path ?? summary?.cwd ?? (composerProbe?.sessionId === id ? composerProbe.workspacePath : void 0);
       const workspaceName = wsInfo?.title ?? (workspacePath ? basenameOfPath(workspacePath) : void 0);
@@ -216,6 +346,21 @@ function createDshBridge(ctx) {
       signature
     });
   }
+  function applySessionsSnapshot(raw) {
+    if (sessionsState && equalBridgeSessionList(sessionsState, raw)) return;
+    sessionsState = selectBridgeSessionList(raw);
+    publishIfChanged();
+  }
+  function applyWorkspacesSnapshot(raw) {
+    if (workspacesState && equalBridgeWorkspaceList(workspacesState, raw)) return;
+    workspacesState = selectBridgeWorkspaceList(raw);
+    publishIfChanged();
+  }
+  function applySessionStatuses(raw) {
+    if (statusesMap && equalBridgeSessionStatuses(statusesMap, raw)) return;
+    statusesMap = selectBridgeSessionStatuses(raw);
+    publishIfChanged();
+  }
   function publishIfChanged() {
     if (disposed) return;
     const next = buildSnapshot();
@@ -231,12 +376,12 @@ function createDshBridge(ctx) {
   const attachSessions = (svc) => {
     if (!svc?.list || disposed) return;
     try {
-      sessionsState = svc.list.getSnapshot();
+      const raw = svc.list.getSnapshot();
+      if (raw) applySessionsSnapshot(raw);
       const unsub = svc.list.subscribe(() => {
-        sessionsState = svc.list?.getSnapshot();
-        publishIfChanged();
+        const next = svc.list?.getSnapshot();
+        if (next) applySessionsSnapshot(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return void 0;
@@ -245,12 +390,12 @@ function createDshBridge(ctx) {
   const attachWorkspaces = (svc) => {
     if (!svc?.list || disposed) return;
     try {
-      workspacesState = svc.list.getSnapshot();
+      const raw = svc.list.getSnapshot();
+      if (raw) applyWorkspacesSnapshot(raw);
       const unsub = svc.list.subscribe(() => {
-        workspacesState = svc.list?.getSnapshot();
-        publishIfChanged();
+        const next = svc.list?.getSnapshot();
+        if (next) applyWorkspacesSnapshot(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return void 0;
@@ -259,12 +404,12 @@ function createDshBridge(ctx) {
   const attachStatus = (svc) => {
     if (!svc || disposed) return;
     try {
-      statusesMap = svc.getSnapshot();
+      const raw = svc.getSnapshot();
+      if (raw) applySessionStatuses(raw);
       const unsub = svc.subscribe(() => {
-        statusesMap = svc.getSnapshot();
-        publishIfChanged();
+        const next = svc.getSnapshot();
+        if (next) applySessionStatuses(next);
       });
-      publishIfChanged();
       return unsub;
     } catch {
       return void 0;
@@ -324,19 +469,13 @@ function createDshBridge(ctx) {
       };
     },
     setSessionsSnapshot(next) {
-      if (next === sessionsState) return;
-      sessionsState = next;
-      publishIfChanged();
+      applySessionsSnapshot(next);
     },
     setWorkspacesSnapshot(next) {
-      if (next === workspacesState) return;
-      workspacesState = next;
-      publishIfChanged();
+      applyWorkspacesSnapshot(next);
     },
     setSessionStatuses(next) {
-      if (next === statusesMap) return;
-      statusesMap = next;
-      publishIfChanged();
+      applySessionStatuses(next);
     },
     reportComposerSession(report) {
       const same = composerProbe?.sessionId === report?.sessionId && composerProbe?.running === report?.running && composerProbe?.pendingInteraction === report?.pendingInteraction && composerProbe?.workspacePath === report?.workspacePath && composerProbe?.isBlank === report?.isBlank;
@@ -3968,6 +4107,68 @@ function getPaletteSwatch(paletteKey) {
   }
 }
 
+// src/shared/corner-shape.ts
+var CIRCLE_CORNER_EXPONENT = 2;
+function cornerExponentFromCssValue(rawValue) {
+  const value = (rawValue ?? "").trim().toLowerCase();
+  if (!value || value === "round") return CIRCLE_CORNER_EXPONENT;
+  if (value === "squircle") return 4;
+  if (value === "bevel") return 1;
+  if (value === "square") return 16;
+  const match = /superellipse\(\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*\)/.exec(value);
+  if (!match) return CIRCLE_CORNER_EXPONENT;
+  const parameter = Number(match[1]);
+  if (!Number.isFinite(parameter) || parameter < 0 || parameter > 4) {
+    return CIRCLE_CORNER_EXPONENT;
+  }
+  return Math.pow(2, parameter);
+}
+function readCornerShapeValue(computed) {
+  if (!computed || typeof computed.getPropertyValue !== "function") return "";
+  const candidates = [
+    "corner-shape",
+    "corner-top-left-shape",
+    "--dsw-corner-shape"
+  ];
+  for (const property of candidates) {
+    const raw = computed.getPropertyValue(property);
+    const value = (raw ?? "").trim();
+    if (value) return value;
+  }
+  return "";
+}
+function buildSuperellipseRectPath(left, top, right, bottom, radius, exponent, stepsPerCorner = 16) {
+  const r = Math.max(0, radius);
+  const k = Math.max(1, exponent);
+  const dir = (angle) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return [
+      Math.sign(c) * Math.pow(Math.abs(c), 2 / k),
+      Math.sign(s) * Math.pow(Math.abs(s), 2 / k)
+    ];
+  };
+  const points = [];
+  const add = (x, y) => points.push([x, y]);
+  add(left + r, top);
+  add(right - r, top);
+  const corners = [
+    [right - r, top + r, -Math.PI / 2, 0],
+    [right - r, bottom - r, 0, Math.PI / 2],
+    [left + r, bottom - r, Math.PI / 2, Math.PI],
+    [left + r, top + r, Math.PI, Math.PI * 1.5]
+  ];
+  for (const [cx, cy, start, end] of corners) {
+    for (let i = 1; i <= stepsPerCorner; i++) {
+      const angle = start + (end - start) * i / stepsPerCorner;
+      const [dx, dy] = dir(angle);
+      add(cx + r * dx, cy + r * dy);
+    }
+  }
+  const fmt = (n) => Number(n.toFixed(2)).toString();
+  return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${fmt(x)} ${fmt(y)}`).join(" ") + " Z";
+}
+
 // src/client/components/ComposerBeam.tsx
 var BEAM_VERT_SRC = "attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.0,1.0);}";
 var BEAM_FRAG_SRC = `
@@ -3978,6 +4179,7 @@ var BEAM_FRAG_SRC = `
   uniform vec2 u_size;
   uniform float u_pad;
   uniform float u_radius;
+  uniform float u_corner;
   uniform float u_phase;
   uniform float u_arc;
   uniform float u_glow;
@@ -3988,12 +4190,33 @@ var BEAM_FRAG_SRC = `
   uniform vec4 u_colors[8];
   uniform int u_count;
 
-  float sdRoundedBox(vec2 p, vec2 hs, float r) {
-    vec2 q = abs(p) - (hs - r);
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+  // DSH applies corner-shape: superellipse(1.5) globally, i.e. the border
+  // corner follows |u|^k + |v|^k = 1 with k = 2^1.5 (not a circular arc).
+  // k = 2 keeps the classic rounded-box SDF; other values use a Newton
+  // projection onto the superellipse for an accurate signed distance.
+  float sdRoundedBox(vec2 p, vec2 hs, float r, float k) {
+    vec2 q = abs(p);
+    vec2 c = q - (hs - r);
+    if (abs(k - 2.0) < 0.001) {
+      return length(max(c, vec2(0.0))) + min(max(c.x, c.y), 0.0) - r;
+    }
+    if (c.x <= 0.0 || c.y <= 0.0) return max(q.x - hs.x, q.y - hs.y);
+    vec2 u = c / max(r, 0.001);
+    float f0 = pow(u.x, k) + pow(u.y, k) - 1.0;
+    if (f0 < -0.5) return -r;
+    vec2 qq = u;
+    for (int i = 0; i < 3; i++) {
+      float f = pow(qq.x, k) + pow(qq.y, k) - 1.0;
+      vec2 g = k * vec2(pow(qq.x, k - 1.0), pow(qq.y, k - 1.0));
+      float g2 = dot(g, g);
+      if (g2 < 0.000000001) break;
+      qq -= g * (f / g2);
+    }
+    float d = length(qq - u) * r;
+    return f0 >= 0.0 ? d : -d;
   }
 
-  float perimeterParam(vec2 p, vec2 hs, float r) {
+  float perimeterParam(vec2 p, vec2 hs, float r, float k) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -4005,7 +4228,8 @@ var BEAM_FRAG_SRC = `
     float s;
     if (ap.x > ih.x && ap.y > ih.y) {
       vec2 v = ap - ih;
-      float ang = atan(v.y, v.x);
+      // Superellipse parametrization: u = cos(a)^(2/k), v = sin(a)^(2/k).
+      float ang = atan(pow(v.y, k * 0.5), pow(v.x, k * 0.5));
       if (p.x >= 0.0 && p.y >= 0.0) s = ih.y + r * ang;
       else if (p.x < 0.0 && p.y >= 0.0) s = baseBL + r * (PI * 0.5 - ang);
       else if (p.x < 0.0) s = baseTL + r * ang;
@@ -4040,7 +4264,13 @@ var BEAM_FRAG_SRC = `
     return mix(getColor(i), getColor(i + 1), f);
   }
 
-  vec2 boundaryPoint(float s, vec2 hs, float r) {
+  vec2 superellipseDir(float a, float k) {
+    float c = cos(a);
+    float s = sin(a);
+    return vec2(sign(c) * pow(abs(c), 2.0 / k), sign(s) * pow(abs(s), 2.0 / k));
+  }
+
+  vec2 boundaryPoint(float s, vec2 hs, float r, float k) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -4048,17 +4278,17 @@ var BEAM_FRAG_SRC = `
     s = s - L * floor(s / max(L, 0.001));
     float l = ih.y;
     if (s < l) return vec2(hs.x, s); s -= l;
-    l = q; if (s < l) { float a = s / rr; return vec2(ih.x, ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = s / rr; return vec2(ih.x, ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.x; if (s < l) return vec2(ih.x - s, hs.y); s -= l;
-    l = q; if (s < l) { float a = PI * 0.5 + s / rr; return vec2(-ih.x, ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI * 0.5 + s / rr; return vec2(-ih.x, ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.y; if (s < l) return vec2(-hs.x, ih.y - s); s -= l;
-    l = q; if (s < l) { float a = PI + s / rr; return vec2(-ih.x, -ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI + s / rr; return vec2(-ih.x, -ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.x; if (s < l) return vec2(-ih.x + s, -hs.y); s -= l;
-    l = q; if (s < l) { float a = PI * 1.5 + s / rr; return vec2(ih.x, -ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI * 1.5 + s / rr; return vec2(ih.x, -ih.y) + r * superellipseDir(a, k); } s -= l;
     return vec2(hs.x, -ih.y + s);
   }
 
-  vec4 orbitGlowBlobs(vec2 p, float absSd, vec2 hs, float r, float sigmaBase) {
+  vec4 orbitGlowBlobs(vec2 p, float absSd, vec2 hs, float r, float k, float sigmaBase) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -4072,10 +4302,10 @@ var BEAM_FRAG_SRC = `
     float start = 1.0 - u_arc;
     vec4 acc = vec4(0.0);
     float dn2 = absSd * absSd;
-    for (int k = 0; k < 48; k++) {
-      float t = (float(k) + 0.5) / 48.0;
+    for (int j = 0; j < 48; j++) {
+      float t = (float(j) + 0.5) / 48.0;
       float sp = fract(start + t * u_arc + u_phase);
-      vec2 pt = boundaryPoint(sp * L, hs, r);
+      vec2 pt = boundaryPoint(sp * L, hs, r, k);
       vec2 dv = p - pt;
       float d2 = dot(dv, dv);
       float dt2 = max(0.0, d2 - dn2);
@@ -4096,7 +4326,7 @@ var BEAM_FRAG_SRC = `
     float r = min(u_radius, min(hs.x, hs.y));
     vec2 p = pos - (vec2(u_pad) + hs);
     float thickness = clamp(u_thickness, 0.25, 2.0);
-    float sd = sdRoundedBox(p, hs, r);
+    float sd = sdRoundedBox(p, hs, r, u_corner);
     if (sd > u_pad) { gl_FragColor = vec4(0.0); return; }
     if (sd < -max(3.0 * u_glow * 0.72, 3.0)) { gl_FragColor = vec4(0.0); return; }
     float distIn = max(0.0, -sd);
@@ -4104,7 +4334,7 @@ var BEAM_FRAG_SRC = `
     float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
     float insideMask = smoothstep(min(u_pad, 2.4 * thickness), -0.4 * thickness, sd);
     vec4 acc = vec4(0.0);
-    float aParam = perimeterParam(p, hs, r);
+    float aParam = perimeterParam(p, hs, r, u_corner);
     float tt = (fract(aParam - u_phase) - (1.0 - u_arc)) / u_arc;
     if (tt >= 0.0) {
       float profile = pow(sin(PI * clamp(tt, 0.0, 1.0)), 1.2);
@@ -4118,7 +4348,7 @@ var BEAM_FRAG_SRC = `
       float w = (crisp + halo) * profile * clamp(c4.a, 0.0, 1.0);
       acc += vec4(c4.rgb * w, w);
     }
-    vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
+    vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, u_corner, max(u_glow, 0.001) * 0.72);
     float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
     acc += blobGain * blobs;
     // Subtle dark-mode static base ring: keeps the bezel perceptible while the short arc is on the far side.
@@ -4283,6 +4513,7 @@ function initBeamGl(canvas) {
         size: u("u_size"),
         pad: u("u_pad"),
         radius: u("u_radius"),
+        corner: u("u_corner"),
         phase: u("u_phase"),
         arc: u("u_arc"),
         glow: u("u_glow"),
@@ -4335,40 +4566,57 @@ function ComposerWorkingBeam({
   const canvasRef = (0, import_react2.useRef)(null);
   const reactId = (0, import_react2.useId)().replace(/[^a-zA-Z0-9_-]/g, "");
   const [fallback, setFallback] = (0, import_react2.useState)(false);
-  const [box, setBox] = (0, import_react2.useState)({ w: 0, h: 0, r: 20 });
+  const [box, setBox] = (0, import_react2.useState)({ w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT });
   const clampedSpeed = Math.max(0.25, Math.min(2, Number(speedScale) || 1));
   const clampedThickness = Math.max(0.25, Math.min(2, Number(thicknessScale) || 1));
   const canvasPad = Math.max(6, Math.ceil(4.4 * clampedThickness + 1.6));
   (0, import_react2.useEffect)(() => {
     if (!frame) {
-      setBox({ w: 0, h: 0, r: 20 });
+      setBox({ w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT });
       return;
     }
     frame.setAttribute("data-dsh-pui-beam-host", "true");
     const measure = () => {
       const rect = frame.getBoundingClientRect?.();
       if (!frame.isConnected || !rect || rect.width < 20 || rect.height < 20) {
-        setBox((prev) => prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0, r: 20 });
+        setBox(
+          (prev) => prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT }
+        );
         return;
       }
       let radius = 20;
+      let cornerExponent = CIRCLE_CORNER_EXPONENT;
       try {
-        const computed = typeof getComputedStyle === "function" ? getComputedStyle(frame) : null;
+        const view = frame.ownerDocument?.defaultView ?? globalThis;
+        const computed = typeof view?.getComputedStyle === "function" ? view.getComputedStyle(frame) : null;
         radius = parseFloat(computed?.borderRadius || "") || 20;
+        cornerExponent = cornerExponentFromCssValue(readCornerShapeValue(computed));
       } catch {
         radius = 20;
+        cornerExponent = CIRCLE_CORNER_EXPONENT;
       }
       const nextW = Math.round(rect.width * 10) / 10;
       const nextH = Math.round(rect.height * 10) / 10;
       const nextR = Math.round(radius * 10) / 10;
+      const nextK = Math.round(cornerExponent * 1e3) / 1e3;
       setBox(
-        (prev) => prev.w === nextW && prev.h === nextH && prev.r === nextR ? prev : { w: nextW, h: nextH, r: nextR }
+        (prev) => prev.w === nextW && prev.h === nextH && prev.r === nextR && (prev.k ?? 2) === nextK ? prev : { w: nextW, h: nextH, r: nextR, k: nextK }
       );
     };
     measure();
+    let deferredMeasure = 0;
+    if (typeof requestAnimationFrame === "function") {
+      deferredMeasure = requestAnimationFrame(() => {
+        deferredMeasure = 0;
+        measure();
+      });
+    }
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(frame);
     return () => {
+      if (deferredMeasure && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(deferredMeasure);
+      }
       ro?.disconnect();
       try {
         frame.removeAttribute("data-dsh-pui-beam-host");
@@ -4386,7 +4634,7 @@ function ComposerWorkingBeam({
     glState: null,
     glFailed: false,
     active: false,
-    box: { w: 0, h: 0, r: 20 },
+    box: { w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT },
     paletteKey: "gemini",
     speedScale: 1,
     thicknessScale: 1,
@@ -4597,12 +4845,14 @@ function ComposerWorkingBeam({
       const easedFade = st.fade * st.fade * (3 - 2 * st.fade);
       gl.useProgram(glState.prog);
       const { w, h, r } = st.box;
-      if (!uploaded || resized || uploaded.dpr !== dpr || uploaded.w !== w || uploaded.h !== h || uploaded.r !== r || uploaded.pad !== pad || uploaded.isDark !== isDark || uploaded.thickness !== thickness || paletteChanged) {
+      const cornerK = typeof st.box.k === "number" && Number.isFinite(st.box.k) ? Math.min(16, Math.max(1, st.box.k)) : CIRCLE_CORNER_EXPONENT;
+      if (!uploaded || resized || uploaded.dpr !== dpr || uploaded.w !== w || uploaded.h !== h || uploaded.r !== r || uploaded.k !== cornerK || uploaded.pad !== pad || uploaded.isDark !== isDark || uploaded.thickness !== thickness || paletteChanged) {
         gl.uniform2f(loc.res, pxW, pxH);
         gl.uniform1f(loc.dpr, dpr);
         gl.uniform2f(loc.size, w, h);
         gl.uniform1f(loc.pad, pad);
         gl.uniform1f(loc.radius, Math.max(4, Math.min(r, w / 2, h / 2)));
+        gl.uniform1f(loc.corner, cornerK);
         gl.uniform1f(loc.arc, 0.34);
         gl.uniform1f(loc.glow, (isDark ? 12.5 : 9) * thickness);
         gl.uniform1f(loc.thickness, thickness);
@@ -4610,7 +4860,7 @@ function ComposerWorkingBeam({
         gl.uniform1f(loc.dark, isDark ? 1 : 0);
         gl.uniform4fv(loc.colors, flat);
         gl.uniform1i(loc.count, count);
-        uploaded = { dpr, w, h, r, pad, isDark, thickness };
+        uploaded = { dpr, w, h, r, k: cornerK, pad, isDark, thickness };
       }
       gl.uniform1f(loc.phase, st.phase);
       gl.uniform1f(loc.fade, easedFade);
@@ -4689,7 +4939,7 @@ function ComposerWorkingBeam({
     if (!st.glFailed && (st.active || st.fade > 1e-3) && (modeChanged || !st.raf && !st.cancelMotion && !st.timer)) {
       st.wake?.();
     }
-  }, [active, box.w, box.h, box.r, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
+  }, [active, box.w, box.h, box.r, box.k, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
   (0, import_react2.useEffect)(() => {
     return () => {
       const st = animRef.current;
@@ -4728,7 +4978,8 @@ function ComposerWorkingBeam({
     const top = pad + inset;
     const right = pad + box.w - inset;
     const bottom = pad + box.h - inset;
-    const d = `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z`;
+    const cornerK = typeof box.k === "number" && Number.isFinite(box.k) ? Math.min(16, Math.max(1, box.k)) : CIRCLE_CORNER_EXPONENT;
+    const d = Math.abs(cornerK - 2) < 0.01 ? `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z` : buildSuperellipseRectPath(left, top, right, bottom, r, cornerK);
     const cols = resolveBeamColors(paletteKey);
     const toRgb = (c) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
     const sampleStop = (t) => {
@@ -5498,14 +5749,40 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
     /* @__PURE__ */ import_react3.default.createElement(ChevronDownIcon, null)
   ) : null, !branchOpen && errorMsg ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "dsh-pui-git-tag", "data-tone": "error", role: "status", title: errorMsg }, errorMsg) : null, popoverNode);
 }
-var selectSelf = (snapshot) => snapshot;
 function createComposerDockProbeComponent({
   bridge
 }) {
   return function ComposerDockProbeComponent(props) {
-    const sessionsSnap = props.useSessions?.(selectSelf);
-    const workspacesSnap = props.useWorkspaces?.(selectSelf);
-    const statusesMap = props.useSessionStatus?.(selectSelf);
+    const sessionsCacheRef = (0, import_react3.useRef)(void 0);
+    const workspacesCacheRef = (0, import_react3.useRef)(void 0);
+    const statusesCacheRef = (0, import_react3.useRef)(void 0);
+    const selectSessions = (0, import_react3.useCallback)((raw) => {
+      const prev = sessionsCacheRef.current;
+      if (prev && equalBridgeSessionList(prev, raw)) return prev;
+      const next = selectBridgeSessionList(raw);
+      sessionsCacheRef.current = next;
+      return next;
+    }, []);
+    const selectWorkspaces = (0, import_react3.useCallback)((raw) => {
+      const prev = workspacesCacheRef.current;
+      if (prev && equalBridgeWorkspaceList(prev, raw)) return prev;
+      const next = selectBridgeWorkspaceList(raw);
+      workspacesCacheRef.current = next;
+      return next;
+    }, []);
+    const selectStatuses = (0, import_react3.useCallback)(
+      (raw) => {
+        const prev = statusesCacheRef.current;
+        if (prev && equalBridgeSessionStatuses(prev, raw)) return prev;
+        const next = selectBridgeSessionStatuses(raw);
+        statusesCacheRef.current = next;
+        return next;
+      },
+      []
+    );
+    const sessionsSnap = props.useSessions?.(selectSessions, equalBridgeSessionList);
+    const workspacesSnap = props.useWorkspaces?.(selectWorkspaces, equalBridgeWorkspaceList);
+    const statusesMap = props.useSessionStatus?.(selectStatuses, equalBridgeSessionStatuses);
     (0, import_react3.useEffect)(() => {
       if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
     }, [sessionsSnap]);
@@ -5751,7 +6028,7 @@ var RunningGroupStateMachine = class {
       if (keepRead) {
         this.lastSeenUnread.set(sessionId, { item, viewed: true });
       } else if (keepUnread) {
-        this.rememberRead(item, false, false);
+        this.rememberRead(item, false);
       }
     }
   }
@@ -5927,7 +6204,7 @@ var RunningGroupStateMachine = class {
         const rec = snapshot.sessionsById.get(id);
         if (rec?.archived) continue;
         if (id === activeId || !keepRead && this.pointerInGroup || keepRead && (seen.viewed || confirmed)) {
-          this.rememberRead(seen.item, keepRead, false);
+          this.rememberRead(seen.item, false);
         }
       }
       if (keepRead) {
@@ -5941,7 +6218,7 @@ var RunningGroupStateMachine = class {
             continue;
           }
           if (this.viewedFinished.delete(id) || id === activeId && isWindowFocused) {
-            this.rememberRead(prevActiveItem, true, true);
+            this.rememberRead(prevActiveItem, true);
           }
         }
         for (const [id, fallback] of [...this.viewedFinished.entries()]) {
@@ -5949,7 +6226,7 @@ var RunningGroupStateMachine = class {
           this.viewedFinished.delete(id);
           const rec = snapshot.sessionsById.get(id);
           if (this.dismissed.has(id) || !rec || rec.archived) continue;
-          this.rememberRead(fallback, true, false);
+          this.rememberRead(fallback, false);
         }
       }
       const retainedHitUnread = /* @__PURE__ */ new Set();
@@ -6024,15 +6301,13 @@ var RunningGroupStateMachine = class {
       hasRead
     };
   }
-  rememberRead(item, capToLimit, fromActive) {
+  rememberRead(item, fromActive) {
     const entry = {
       item: { ...item, status: "read", activeSubagents: 0 },
       fromActive
     };
     this.retainedItems.set(item.id, entry);
-    if (capToLimit) {
-      pruneOldest(this.retainedItems, MAX_RETAINED);
-    }
+    pruneOldest(this.retainedItems, MAX_RETAINED);
   }
   recordDismissed(id, entry) {
     const prev = this.dismissed.get(id);
@@ -9838,6 +10113,16 @@ function createLayoutOverridesEnhancer({
   let followScheduled = false;
   let unsubscribeObserver = null;
   const appliedForSession = /* @__PURE__ */ new Set();
+  const MAX_APPLIED_SESSIONS = 64;
+  function markApplied(sessionId) {
+    appliedForSession.delete(sessionId);
+    appliedForSession.add(sessionId);
+    while (appliedForSession.size > MAX_APPLIED_SESSIONS) {
+      const oldest = appliedForSession.values().next().value;
+      if (oldest === void 0) break;
+      appliedForSession.delete(oldest);
+    }
+  }
   function clearRootAttrs() {
     const root = doc?.documentElement ?? null;
     toggleRootAttr(root, OUTLINE_ATTR, false);
@@ -9859,7 +10144,7 @@ function createLayoutOverridesEnhancer({
       return;
     }
     pendingRestoreSessionId = "";
-    appliedForSession.add(sessionId);
+    markApplied(sessionId);
     const expanded = toggle.getAttribute("aria-expanded") === "true";
     const visiblePanel = doc.querySelector("[data-session-panel]");
     const mode = visiblePanel?.getAttribute("data-session-panel");
@@ -9921,7 +10206,7 @@ function createLayoutOverridesEnhancer({
     lastSessionId = sid;
     lastOpenState = !prevExpanded;
     pendingRestoreSessionId = "";
-    appliedForSession.add(sid);
+    markApplied(sid);
   };
   doc?.addEventListener?.("click", onDocumentClick, true);
   const unsubStore = store.subscribe(scheduleSync);
@@ -10005,6 +10290,9 @@ function createProjectLimitEnhancer({
   function sync() {
     scheduled = false;
     if (disposed || !doc) return;
+    for (const nativeBtn of [...suppressedNativeOverflows]) {
+      if (!nativeBtn.isConnected) suppressedNativeOverflows.delete(nativeBtn);
+    }
     const { settings } = store.getSnapshot();
     const limit = settings.enabled ? settings.sidebarProjectLimit : 0;
     if (limit === 0) {

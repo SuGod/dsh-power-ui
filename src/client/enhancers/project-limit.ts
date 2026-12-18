@@ -84,6 +84,11 @@ export function createProjectLimitEnhancer({
   function sync(): void {
     scheduled = false;
     if (disposed || !doc) return;
+    // A suppressed native button can be removed by a host rerender without us seeing
+    // it via restoreNativeOverflow; do not let the Set retain detached DOM nodes.
+    for (const nativeBtn of [...suppressedNativeOverflows]) {
+      if (!nativeBtn.isConnected) suppressedNativeOverflows.delete(nativeBtn);
+    }
 
     const { settings } = store.getSnapshot();
     const limit = settings.enabled ? settings.sidebarProjectLimit : 0;

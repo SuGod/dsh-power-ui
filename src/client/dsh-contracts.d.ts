@@ -117,7 +117,10 @@ export interface UiWorkspaceServiceLike {
   openSession?(sessionId: string): void;
 }
 
-export type SnapshotSelectorHookLike<T> = <R = T>(selector: (snapshot: T) => R) => R;
+export type SnapshotSelectorHookLike<T> = <R = T>(
+  selector: (snapshot: T) => R,
+  isEqual?: (a: R, b: R) => boolean,
+) => R;
 
 export interface GlobalStandardPropsLike {
   useSessions?: SnapshotSelectorHookLike<SessionListStateLike>;

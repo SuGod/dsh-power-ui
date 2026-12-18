@@ -63,6 +63,19 @@ export function createLayoutOverridesEnhancer({
   let followScheduled = false;
   let unsubscribeObserver: (() => void) | null = null;
   const appliedForSession = new Set<string>();
+  const MAX_APPLIED_SESSIONS = 64;
+
+  function markApplied(sessionId: string): void {
+    // Bounded LRU-ish set: the enhancer lives for the whole window session, so a plain
+    // Set would retain one string per session visited forever.
+    appliedForSession.delete(sessionId);
+    appliedForSession.add(sessionId);
+    while (appliedForSession.size > MAX_APPLIED_SESSIONS) {
+      const oldest = appliedForSession.values().next().value;
+      if (oldest === undefined) break;
+      appliedForSession.delete(oldest);
+    }
+  }
 
   function clearRootAttrs(): void {
     const root = doc?.documentElement ?? null;
@@ -89,7 +102,7 @@ export function createLayoutOverridesEnhancer({
     }
 
     pendingRestoreSessionId = '';
-    appliedForSession.add(sessionId);
+    markApplied(sessionId);
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
     const visiblePanel = doc.querySelector<HTMLElement>('[data-session-panel]');
     const mode = visiblePanel?.getAttribute('data-session-panel');
@@ -160,7 +173,7 @@ export function createLayoutOverridesEnhancer({
     lastSessionId = sid;
     lastOpenState = !prevExpanded;
     pendingRestoreSessionId = '';
-    appliedForSession.add(sid);
+    markApplied(sid);
   };
 
   doc?.addEventListener?.('click', onDocumentClick, true);

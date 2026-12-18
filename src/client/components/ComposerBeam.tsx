@@ -10,6 +10,12 @@ import {
   buildAccentGlPalette,
   type GlColorStop,
 } from '../../shared/palettes.ts';
+import {
+  CIRCLE_CORNER_EXPONENT,
+  buildSuperellipseRectPath,
+  cornerExponentFromCssValue,
+  readCornerShapeValue,
+} from '../../shared/corner-shape.ts';
 import type { ComposerBeamPalette } from '../../shared/settings.ts';
 import type { DshBridge } from '../bridge.ts';
 import type { SessionScopedSlotProps } from '../dsh-contracts.d.ts';
@@ -27,6 +33,7 @@ export const BEAM_FRAG_SRC = `
   uniform vec2 u_size;
   uniform float u_pad;
   uniform float u_radius;
+  uniform float u_corner;
   uniform float u_phase;
   uniform float u_arc;
   uniform float u_glow;
@@ -37,12 +44,33 @@ export const BEAM_FRAG_SRC = `
   uniform vec4 u_colors[8];
   uniform int u_count;
 
-  float sdRoundedBox(vec2 p, vec2 hs, float r) {
-    vec2 q = abs(p) - (hs - r);
-    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+  // DSH applies corner-shape: superellipse(1.5) globally, i.e. the border
+  // corner follows |u|^k + |v|^k = 1 with k = 2^1.5 (not a circular arc).
+  // k = 2 keeps the classic rounded-box SDF; other values use a Newton
+  // projection onto the superellipse for an accurate signed distance.
+  float sdRoundedBox(vec2 p, vec2 hs, float r, float k) {
+    vec2 q = abs(p);
+    vec2 c = q - (hs - r);
+    if (abs(k - 2.0) < 0.001) {
+      return length(max(c, vec2(0.0))) + min(max(c.x, c.y), 0.0) - r;
+    }
+    if (c.x <= 0.0 || c.y <= 0.0) return max(q.x - hs.x, q.y - hs.y);
+    vec2 u = c / max(r, 0.001);
+    float f0 = pow(u.x, k) + pow(u.y, k) - 1.0;
+    if (f0 < -0.5) return -r;
+    vec2 qq = u;
+    for (int i = 0; i < 3; i++) {
+      float f = pow(qq.x, k) + pow(qq.y, k) - 1.0;
+      vec2 g = k * vec2(pow(qq.x, k - 1.0), pow(qq.y, k - 1.0));
+      float g2 = dot(g, g);
+      if (g2 < 0.000000001) break;
+      qq -= g * (f / g2);
+    }
+    float d = length(qq - u) * r;
+    return f0 >= 0.0 ? d : -d;
   }
 
-  float perimeterParam(vec2 p, vec2 hs, float r) {
+  float perimeterParam(vec2 p, vec2 hs, float r, float k) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -54,7 +82,8 @@ export const BEAM_FRAG_SRC = `
     float s;
     if (ap.x > ih.x && ap.y > ih.y) {
       vec2 v = ap - ih;
-      float ang = atan(v.y, v.x);
+      // Superellipse parametrization: u = cos(a)^(2/k), v = sin(a)^(2/k).
+      float ang = atan(pow(v.y, k * 0.5), pow(v.x, k * 0.5));
       if (p.x >= 0.0 && p.y >= 0.0) s = ih.y + r * ang;
       else if (p.x < 0.0 && p.y >= 0.0) s = baseBL + r * (PI * 0.5 - ang);
       else if (p.x < 0.0) s = baseTL + r * ang;
@@ -89,7 +118,13 @@ export const BEAM_FRAG_SRC = `
     return mix(getColor(i), getColor(i + 1), f);
   }
 
-  vec2 boundaryPoint(float s, vec2 hs, float r) {
+  vec2 superellipseDir(float a, float k) {
+    float c = cos(a);
+    float s = sin(a);
+    return vec2(sign(c) * pow(abs(c), 2.0 / k), sign(s) * pow(abs(s), 2.0 / k));
+  }
+
+  vec2 boundaryPoint(float s, vec2 hs, float r, float k) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -97,17 +132,17 @@ export const BEAM_FRAG_SRC = `
     s = s - L * floor(s / max(L, 0.001));
     float l = ih.y;
     if (s < l) return vec2(hs.x, s); s -= l;
-    l = q; if (s < l) { float a = s / rr; return vec2(ih.x, ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = s / rr; return vec2(ih.x, ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.x; if (s < l) return vec2(ih.x - s, hs.y); s -= l;
-    l = q; if (s < l) { float a = PI * 0.5 + s / rr; return vec2(-ih.x, ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI * 0.5 + s / rr; return vec2(-ih.x, ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.y; if (s < l) return vec2(-hs.x, ih.y - s); s -= l;
-    l = q; if (s < l) { float a = PI + s / rr; return vec2(-ih.x, -ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI + s / rr; return vec2(-ih.x, -ih.y) + r * superellipseDir(a, k); } s -= l;
     l = 2.0 * ih.x; if (s < l) return vec2(-ih.x + s, -hs.y); s -= l;
-    l = q; if (s < l) { float a = PI * 1.5 + s / rr; return vec2(ih.x, -ih.y) + r * vec2(cos(a), sin(a)); } s -= l;
+    l = q; if (s < l) { float a = PI * 1.5 + s / rr; return vec2(ih.x, -ih.y) + r * superellipseDir(a, k); } s -= l;
     return vec2(hs.x, -ih.y + s);
   }
 
-  vec4 orbitGlowBlobs(vec2 p, float absSd, vec2 hs, float r, float sigmaBase) {
+  vec4 orbitGlowBlobs(vec2 p, float absSd, vec2 hs, float r, float k, float sigmaBase) {
     vec2 ih = max(hs - r, vec2(0.0));
     float q = PI * r * 0.5;
     float L = 4.0 * ih.x + 4.0 * ih.y + 4.0 * q;
@@ -121,10 +156,10 @@ export const BEAM_FRAG_SRC = `
     float start = 1.0 - u_arc;
     vec4 acc = vec4(0.0);
     float dn2 = absSd * absSd;
-    for (int k = 0; k < 48; k++) {
-      float t = (float(k) + 0.5) / 48.0;
+    for (int j = 0; j < 48; j++) {
+      float t = (float(j) + 0.5) / 48.0;
       float sp = fract(start + t * u_arc + u_phase);
-      vec2 pt = boundaryPoint(sp * L, hs, r);
+      vec2 pt = boundaryPoint(sp * L, hs, r, k);
       vec2 dv = p - pt;
       float d2 = dot(dv, dv);
       float dt2 = max(0.0, d2 - dn2);
@@ -145,7 +180,7 @@ export const BEAM_FRAG_SRC = `
     float r = min(u_radius, min(hs.x, hs.y));
     vec2 p = pos - (vec2(u_pad) + hs);
     float thickness = clamp(u_thickness, 0.25, 2.0);
-    float sd = sdRoundedBox(p, hs, r);
+    float sd = sdRoundedBox(p, hs, r, u_corner);
     if (sd > u_pad) { gl_FragColor = vec4(0.0); return; }
     if (sd < -max(3.0 * u_glow * 0.72, 3.0)) { gl_FragColor = vec4(0.0); return; }
     float distIn = max(0.0, -sd);
@@ -153,7 +188,7 @@ export const BEAM_FRAG_SRC = `
     float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
     float insideMask = smoothstep(min(u_pad, 2.4 * thickness), -0.4 * thickness, sd);
     vec4 acc = vec4(0.0);
-    float aParam = perimeterParam(p, hs, r);
+    float aParam = perimeterParam(p, hs, r, u_corner);
     float tt = (fract(aParam - u_phase) - (1.0 - u_arc)) / u_arc;
     if (tt >= 0.0) {
       float profile = pow(sin(PI * clamp(tt, 0.0, 1.0)), 1.2);
@@ -167,7 +202,7 @@ export const BEAM_FRAG_SRC = `
       float w = (crisp + halo) * profile * clamp(c4.a, 0.0, 1.0);
       acc += vec4(c4.rgb * w, w);
     }
-    vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
+    vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, u_corner, max(u_glow, 0.001) * 0.72);
     float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
     acc += blobGain * blobs;
     // Subtle dark-mode static base ring: keeps the bezel perceptible while the short arc is on the far side.
@@ -196,6 +231,7 @@ interface GlBeamState {
     size: WebGLUniformLocation | null;
     pad: WebGLUniformLocation | null;
     radius: WebGLUniformLocation | null;
+    corner: WebGLUniformLocation | null;
     phase: WebGLUniformLocation | null;
     arc: WebGLUniformLocation | null;
     glow: WebGLUniformLocation | null;
@@ -212,6 +248,8 @@ interface BeamBox {
   w: number;
   h: number;
   r: number;
+  /** Curvature exponent k from CSS `corner-shape` (2 = circular arc). */
+  k?: number;
 }
 
 const DEFAULT_ACCENT_RGB: readonly [number, number, number] = [0.30, 0.42, 1.0];
@@ -383,6 +421,7 @@ function initBeamGl(canvas: HTMLCanvasElement): GlBeamState | null {
         size: u('u_size'),
         pad: u('u_pad'),
         radius: u('u_radius'),
+        corner: u('u_corner'),
         phase: u('u_phase'),
         arc: u('u_arc'),
         glow: u('u_glow'),
@@ -458,7 +497,7 @@ export function ComposerWorkingBeam({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [fallback, setFallback] = useState(false);
-  const [box, setBox] = useState<BeamBox>({ w: 0, h: 0, r: 20 });
+  const [box, setBox] = useState<BeamBox>({ w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT });
 
   const clampedSpeed = Math.max(0.25, Math.min(2, Number(speedScale) || 1));
   const clampedThickness = Math.max(0.25, Math.min(2, Number(thicknessScale) || 1));
@@ -466,7 +505,7 @@ export function ComposerWorkingBeam({
 
   useEffect(() => {
     if (!frame) {
-      setBox({ w: 0, h: 0, r: 20 });
+      setBox({ w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT });
       return;
     }
 
@@ -475,31 +514,51 @@ export function ComposerWorkingBeam({
     const measure = () => {
       const rect = frame.getBoundingClientRect?.();
       if (!frame.isConnected || !rect || rect.width < 20 || rect.height < 20) {
-        setBox((prev) => (prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0, r: 20 }));
+        setBox((prev) =>
+          prev.w === 0 && prev.h === 0 ? prev : { w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT },
+        );
         return;
       }
       let radius = 20;
+      let cornerExponent = CIRCLE_CORNER_EXPONENT;
       try {
-        const computed = typeof getComputedStyle === 'function' ? getComputedStyle(frame) : null;
+        const view = frame.ownerDocument?.defaultView ?? globalThis;
+        const computed =
+          typeof view?.getComputedStyle === 'function' ? view.getComputedStyle(frame) : null;
         radius = parseFloat(computed?.borderRadius || '') || 20;
+        cornerExponent = cornerExponentFromCssValue(readCornerShapeValue(computed));
       } catch {
         radius = 20;
+        cornerExponent = CIRCLE_CORNER_EXPONENT;
       }
       const nextW = Math.round(rect.width * 10) / 10;
       const nextH = Math.round(rect.height * 10) / 10;
       const nextR = Math.round(radius * 10) / 10;
+      const nextK = Math.round(cornerExponent * 1000) / 1000;
       setBox((prev) =>
-        prev.w === nextW && prev.h === nextH && prev.r === nextR
+        prev.w === nextW && prev.h === nextH && prev.r === nextR && (prev.k ?? 2) === nextK
           ? prev
-          : { w: nextW, h: nextH, r: nextR },
+          : { w: nextW, h: nextH, r: nextR, k: nextK },
       );
     };
 
     measure();
+    // Theme styles can land one frame after the overlay mounts; re-measure
+    // once so `corner-shape` is never stuck at the circular fallback.
+    let deferredMeasure = 0;
+    if (typeof requestAnimationFrame === 'function') {
+      deferredMeasure = requestAnimationFrame(() => {
+        deferredMeasure = 0;
+        measure();
+      });
+    }
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     ro?.observe(frame);
 
     return () => {
+      if (deferredMeasure && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(deferredMeasure);
+      }
       ro?.disconnect();
       try {
         frame.removeAttribute('data-dsh-pui-beam-host');
@@ -536,7 +595,7 @@ export function ComposerWorkingBeam({
     glState: null,
     glFailed: false,
     active: false,
-    box: { w: 0, h: 0, r: 20 },
+    box: { w: 0, h: 0, r: 20, k: CIRCLE_CORNER_EXPONENT },
     paletteKey: 'gemini',
     speedScale: 1,
     thicknessScale: 1,
@@ -699,7 +758,16 @@ export function ComposerWorkingBeam({
     let lastDark: boolean | undefined;
     let darkTheme = isDarkThemeActive();
     let uploaded:
-      | { dpr: number; w: number; h: number; r: number; pad: number; isDark: boolean; thickness: number }
+      | {
+          dpr: number;
+          w: number;
+          h: number;
+          r: number;
+          k: number;
+          pad: number;
+          isDark: boolean;
+          thickness: number;
+        }
       | undefined;
 
     const drawFrame = (now: number) => {
@@ -769,6 +837,10 @@ export function ComposerWorkingBeam({
       const easedFade = st.fade * st.fade * (3 - 2 * st.fade);
       gl.useProgram(glState.prog);
       const { w, h, r } = st.box;
+      const cornerK =
+        typeof st.box.k === 'number' && Number.isFinite(st.box.k)
+          ? Math.min(16, Math.max(1, st.box.k))
+          : CIRCLE_CORNER_EXPONENT;
       if (
         !uploaded ||
         resized ||
@@ -776,6 +848,7 @@ export function ComposerWorkingBeam({
         uploaded.w !== w ||
         uploaded.h !== h ||
         uploaded.r !== r ||
+        uploaded.k !== cornerK ||
         uploaded.pad !== pad ||
         uploaded.isDark !== isDark ||
         uploaded.thickness !== thickness ||
@@ -786,6 +859,7 @@ export function ComposerWorkingBeam({
         gl.uniform2f(loc.size, w, h);
         gl.uniform1f(loc.pad, pad);
         gl.uniform1f(loc.radius, Math.max(4, Math.min(r, w / 2, h / 2)));
+        gl.uniform1f(loc.corner, cornerK);
         gl.uniform1f(loc.arc, 0.34);
         gl.uniform1f(loc.glow, (isDark ? 12.5 : 9.0) * thickness);
         gl.uniform1f(loc.thickness, thickness);
@@ -793,7 +867,7 @@ export function ComposerWorkingBeam({
         gl.uniform1f(loc.dark, isDark ? 1.0 : 0.0);
         gl.uniform4fv(loc.colors, flat);
         gl.uniform1i(loc.count, count);
-        uploaded = { dpr, w, h, r, pad, isDark, thickness };
+        uploaded = { dpr, w, h, r, k: cornerK, pad, isDark, thickness };
       }
 
       gl.uniform1f(loc.phase, st.phase);
@@ -880,7 +954,7 @@ export function ComposerWorkingBeam({
     if (!st.glFailed && (st.active || st.fade > 0.001) && (modeChanged || (!st.raf && !st.cancelMotion && !st.timer))) {
       st.wake?.();
     }
-  }, [active, box.w, box.h, box.r, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
+  }, [active, box.w, box.h, box.r, box.k, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
 
   useEffect(() => {
     return () => {
@@ -923,7 +997,14 @@ export function ComposerWorkingBeam({
     const top = pad + inset;
     const right = pad + box.w - inset;
     const bottom = pad + box.h - inset;
-    const d = `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z`;
+    const cornerK =
+      typeof box.k === 'number' && Number.isFinite(box.k)
+        ? Math.min(16, Math.max(1, box.k))
+        : CIRCLE_CORNER_EXPONENT;
+    const d =
+      Math.abs(cornerK - 2) < 0.01
+        ? `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z`
+        : buildSuperellipseRectPath(left, top, right, bottom, r, cornerK);
     const cols = resolveBeamColors(paletteKey);
     const toRgb = (c: GlColorStop) =>
       `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;

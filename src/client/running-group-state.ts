@@ -152,7 +152,7 @@ export class RunningGroupStateMachine {
       if (keepRead) {
         this.lastSeenUnread.set(sessionId, { item, viewed: true });
       } else if (keepUnread) {
-        this.rememberRead(item, false, false);
+        this.rememberRead(item, false);
       }
     }
   }
@@ -356,7 +356,7 @@ export class RunningGroupStateMachine {
         const rec = snapshot.sessionsById.get(id);
         if (rec?.archived) continue;
         if (id === activeId || (!keepRead && this.pointerInGroup) || (keepRead && (seen.viewed || confirmed))) {
-          this.rememberRead(seen.item, keepRead, false);
+          this.rememberRead(seen.item, false);
         }
       }
 
@@ -372,7 +372,7 @@ export class RunningGroupStateMachine {
             continue;
           }
           if (this.viewedFinished.delete(id) || (id === activeId && isWindowFocused)) {
-            this.rememberRead(prevActiveItem, true, true);
+            this.rememberRead(prevActiveItem, true);
           }
         }
 
@@ -381,7 +381,7 @@ export class RunningGroupStateMachine {
           this.viewedFinished.delete(id);
           const rec = snapshot.sessionsById.get(id);
           if (this.dismissed.has(id) || !rec || rec.archived) continue;
-          this.rememberRead(fallback, true, false);
+          this.rememberRead(fallback, false);
         }
       }
 
@@ -468,15 +468,13 @@ export class RunningGroupStateMachine {
     };
   }
 
-  private rememberRead(item: RunningGroupItem, capToLimit: boolean, fromActive: boolean): void {
+  private rememberRead(item: RunningGroupItem, fromActive: boolean): void {
     const entry: RetainedEntry = {
       item: { ...item, status: 'read', activeSubagents: 0 },
       fromActive,
     };
     this.retainedItems.set(item.id, entry);
-    if (capToLimit) {
-      pruneOldest(this.retainedItems, MAX_RETAINED);
-    }
+    pruneOldest(this.retainedItems, MAX_RETAINED);
   }
 
   private recordDismissed(id: string, entry: DismissedEntry): void {

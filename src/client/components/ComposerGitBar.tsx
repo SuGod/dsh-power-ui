@@ -21,7 +21,20 @@ import type {
   WorkspaceGitContext,
 } from '../../host/git-context.ts';
 import type { DshBridge } from '../bridge.ts';
-import type { SessionScopedSlotProps } from '../dsh-contracts.d.ts';
+import {
+  equalBridgeSessionList,
+  equalBridgeSessionStatuses,
+  equalBridgeWorkspaceList,
+  selectBridgeSessionList,
+  selectBridgeSessionStatuses,
+  selectBridgeWorkspaceList,
+} from '../bridge-selectors.ts';
+import type {
+  SessionListStateLike,
+  SessionScopedSlotProps,
+  SessionStatusLike,
+  WorkspaceSnapshotLike,
+} from '../dsh-contracts.d.ts';
 import { subscribeDomObserver } from '../dom-observer-hub.ts';
 import { mountReactRoot, renderPortal, type ReactRootLike } from '../react-portal.ts';
 import type { ClientStore } from '../store.ts';
@@ -696,18 +709,54 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
   );
 }
 
-const selectSelf = <T,>(snapshot: T): T => snapshot;
-
-/** Light telemetry probe registered in `conversation.composer.dock` to capture active session context. */
+/**
+ * Light telemetry probe registered in `conversation.composer.dock` to capture active session context.
+ *
+ * The DSH SessionListState includes every session's full `projectionsBySession` map. Passing
+ * the identity selector here made the probe hold that whole object and re-render on every
+ * projection frame. Select only the scalar fields the bridge consumes and compare the
+ * projected DTO by value so unrelated projection noise does not reach the bridge.
+ */
 export function createComposerDockProbeComponent({
   bridge,
 }: {
   bridge: DshBridge;
 }): React.ComponentType<SessionScopedSlotProps> {
   return function ComposerDockProbeComponent(props: SessionScopedSlotProps) {
-    const sessionsSnap = props.useSessions?.(selectSelf);
-    const workspacesSnap = props.useWorkspaces?.(selectSelf);
-    const statusesMap = props.useSessionStatus?.(selectSelf);
+    const sessionsCacheRef = useRef<SessionListStateLike | undefined>(undefined);
+    const workspacesCacheRef = useRef<WorkspaceSnapshotLike | undefined>(undefined);
+    const statusesCacheRef = useRef<ReadonlyMap<string, SessionStatusLike> | undefined>(undefined);
+
+    // Reuse the previously selected light DTO when the relevant fields are unchanged, so
+    // projection-only DSH frames do not allocate a new projected snapshot.
+    const selectSessions = useCallback((raw: SessionListStateLike): SessionListStateLike => {
+      const prev = sessionsCacheRef.current;
+      if (prev && equalBridgeSessionList(prev, raw)) return prev;
+      const next = selectBridgeSessionList(raw);
+      sessionsCacheRef.current = next;
+      return next;
+    }, []);
+    const selectWorkspaces = useCallback((raw: WorkspaceSnapshotLike): WorkspaceSnapshotLike => {
+      const prev = workspacesCacheRef.current;
+      if (prev && equalBridgeWorkspaceList(prev, raw)) return prev;
+      const next = selectBridgeWorkspaceList(raw);
+      workspacesCacheRef.current = next;
+      return next;
+    }, []);
+    const selectStatuses = useCallback(
+      (raw: ReadonlyMap<string, SessionStatusLike>): ReadonlyMap<string, SessionStatusLike> => {
+        const prev = statusesCacheRef.current;
+        if (prev && equalBridgeSessionStatuses(prev, raw)) return prev;
+        const next = selectBridgeSessionStatuses(raw);
+        statusesCacheRef.current = next;
+        return next;
+      },
+      [],
+    );
+
+    const sessionsSnap = props.useSessions?.(selectSessions, equalBridgeSessionList);
+    const workspacesSnap = props.useWorkspaces?.(selectWorkspaces, equalBridgeWorkspaceList);
+    const statusesMap = props.useSessionStatus?.(selectStatuses, equalBridgeSessionStatuses);
 
     useEffect(() => {
       if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
