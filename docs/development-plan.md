@@ -628,3 +628,11 @@ export function apply(ctx: ClientContext): () => void {
 ### 9.4 后续实机回归事项
 
 - 当前代码与 21+ 项单测/静态审计已在本地全绿；升级后的统一配置、总开关启停滑条、双语设置页与 rc.3 布局待在实机 DSH Desktop + Web 环境再次目视复核。
+
+---
+
+## 10. 2026-12-18 新增：T3Code 主题设置（P0 规划）
+
+- 可行性依据：[《T3Code 主题设置功能调研与 dsh-power-ui 实现可行性评估》](./t3code-theme-settings-research.md)
+- 详细开发计划：[《T3Code 主题设置 · 详细开发计划方案》](./t3code-theme-development-plan.md)
+- 状态：**规划稿，未改产品代码**。另配两张 SVG 原型：[主界面](./assets/t3code-theme/prototype-settings-main.svg)、[状态机与数据流](./assets/t3code-theme/prototype-states.svg)。

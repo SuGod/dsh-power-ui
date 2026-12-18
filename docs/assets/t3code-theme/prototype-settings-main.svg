@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1010" viewBox="0 0 1440 1010" role="img" aria-labelledby="t3-plan-main-title t3-plan-main-desc">
+  <title id="t3-plan-main-title">图 1：T3Code 主题设置 P0 主界面原型</title>
+  <desc id="t3-plan-main-desc">dsh-power-ui 的 Settings 页面新增 T3Code 主题 SectionGroup：五张内置主题卡片加一张关闭卡片，默认关闭，选中 Grove 时显示当前生效状态。</desc>
+  <defs>
+    <filter id="main-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="24" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="selected-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#809cff" flood-opacity="0.25"/>
+    </filter>
+    <clipPath id="swatch-off"><rect x="456" y="314" width="243" height="46" rx="8"/></clipPath>
+    <clipPath id="swatch-chat"><rect x="745" y="314" width="243" height="46" rx="8"/></clipPath>
+    <clipPath id="swatch-grove"><rect x="1034" y="314" width="243" height="46" rx="8"/></clipPath>
+    <clipPath id="swatch-ocean"><rect x="456" y="464" width="243" height="46" rx="8"/></clipPath>
+    <clipPath id="swatch-ember"><rect x="745" y="464" width="243" height="46" rx="8"/></clipPath>
+    <clipPath id="swatch-iris"><rect x="1034" y="464" width="243" height="46" rx="8"/></clipPath>
+  </defs>
+
+  <style>
+    text { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif; }
+    .nav { font-size: 18px; fill: #c9cbd0; }
+    .muted { fill: #8f949d; }
+    .card-title { font-size: 19px; font-weight: 600; fill: #f0f1f3; }
+    .card-id { font-size: 12px; fill: #7e8792; font-family: "Cascadia Mono", Consolas, monospace; }
+    .card-note { font-size: 12px; fill: #8d929b; }
+    .legend { font-size: 14px; fill: #a8afbb; }
+    .num { font-size: 14px; font-weight: 700; fill: #171a20; text-anchor: middle; }
+  </style>
+
+  <!-- canvas -->
+  <rect width="1440" height="1010" fill="#0b0d11"/>
+  <text x="40" y="30" font-size="20" font-weight="700" fill="#f0f2f6">图 1 · T3Code 主题设置 — P0 主界面原型</text>
+  <text x="40" y="53" font-size="13" fill="#7f8795">dsh-power-ui · Settings → Power UI · 深色示意 · viewBox 1440 × 1010（对应 1360 × 800 的屏幕区域）</text>
+
+  <!-- screen container -->
+  <rect x="40" y="70" width="1360" height="800" rx="16" fill="#1b1c20" stroke="#3a3d44" stroke-width="1.5" filter="url(#main-shadow)"/>
+
+  <!-- top-level settings header -->
+  <text x="82" y="125" font-size="26" font-weight="700" fill="#f2f3f5">设置</text>
+  <rect x="1195" y="96" width="130" height="32" rx="8" fill="#272a30" stroke="#3d424c"/>
+  <text x="1260" y="117" font-size="13" text-anchor="middle" fill="#b7bdc8">打开配置文件</text>
+  <text x="1355" y="119" font-size="22" text-anchor="middle" fill="#8d929d">×</text>
+
+  <!-- settings left navigation -->
+  <rect x="70" y="155" width="280" height="690" rx="10" fill="#181a1e"/>
+  <g class="nav">
+    <rect x="90" y="189" width="18" height="18" rx="4" fill="none" stroke="#8c929d" stroke-width="1.8"/>
+    <text x="122" y="205">通用设置</text>
+    <rect x="90" y="245" width="18" height="18" rx="4" fill="none" stroke="#8c929d" stroke-width="1.8"/>
+    <text x="122" y="261">模型</text>
+    <rect x="90" y="301" width="18" height="18" rx="4" fill="none" stroke="#8c929d" stroke-width="1.8"/>
+    <text x="122" y="317">Agent 预设</text>
+    <rect x="90" y="357" width="18" height="18" rx="4" fill="none" stroke="#8c929d" stroke-width="1.8"/>
+    <text x="122" y="373">远程连接</text>
+  </g>
+  <rect x="72" y="398" width="276" height="50" rx="9" fill="#30364c"/>
+  <rect x="72" y="398" width="4" height="50" rx="2" fill="#8aa4ff"/>
+  <rect x="92" y="412" width="18" height="18" rx="4" fill="#8aa4ff"/>
+  <text x="122" y="432" font-size="18" font-weight="700" fill="#eef2ff">Power UI</text>
+  <text x="304" y="431" font-size="16" fill="#8aa4ff">›</text>
+  <text x="90" y="790" font-size="13" fill="#646b77">设置 · DSH 0.3.0-rc.4</text>
+
+  <!-- main pane -->
+  <text x="410" y="122" font-size="13" fill="#6f7785">设置 / Power UI</text>
+  <text x="410" y="151" font-size="28" font-weight="700" fill="#f2f3f5">Power UI</text>
+  <line x1="410" y1="170" x2="1352" y2="170" stroke="#34373e"/>
+
+  <!-- the new SectionGroup -->
+  <rect x="410" y="190" width="942" height="640" rx="14" fill="#22252b" stroke="#414651" stroke-width="1.5"/>
+
+  <text x="440" y="238" font-size="24" font-weight="700" fill="#f5f6f8">T3Code 主题</text>
+  <rect x="590" y="215" width="54" height="26" rx="13" fill="#3b3424" stroke="#a98d4f"/>
+  <text x="617" y="233" font-size="12" text-anchor="middle" fill="#e4bd64">预览</text>
+  <text x="440" y="272" font-size="15" fill="#b8bec9">为 DSH 应用 T3Code 的配色方案。只覆盖颜色 token，不改布局、字体或圆角。</text>
+  <text x="440" y="298" font-size="13" fill="#8b93a1">默认关闭，不影响 DSH 原生外观。选中后随 DSH 的浅色 / 深色 / 系统模式自动切换。</text>
+
+  <rect x="1194" y="207" width="128" height="32" rx="8" fill="#2e323a" stroke="#4d5360"/>
+  <text x="1258" y="228" font-size="13" text-anchor="middle" fill="#c3cad7">恢复默认</text>
+
+  <!-- Card: OFF -->
+  <rect x="440" y="302" width="275" height="150" rx="12" fill="#25282e" stroke="#424854" stroke-width="1.5"/>
+  <g clip-path="url(#swatch-off)">
+    <rect x="456" y="314" width="243" height="46" fill="#333740"/>
+    <circle cx="577" cy="337" r="16" fill="none" stroke="#8d95a4" stroke-width="3"/>
+    <line x1="566" y1="348" x2="589" y2="326" stroke="#8d95a4" stroke-width="3"/>
+  </g>
+  <text class="card-title" x="456" y="384">关闭（DSH 原生）</text>
+  <text class="card-id" x="699" y="384" text-anchor="end">off</text>
+  <text class="card-note" x="456" y="414">不覆盖任何 token · 默认</text>
+
+  <!-- Card: t3-chat -->
+  <rect x="729" y="302" width="275" height="150" rx="12" fill="#25282e" stroke="#424854" stroke-width="1.5"/>
+  <g clip-path="url(#swatch-chat)">
+    <rect x="745" y="314" width="49" height="46" fill="#f1eadc"/>
+    <rect x="794" y="314" width="49" height="46" fill="#c5b79f"/>
+    <rect x="843" y="314" width="49" height="46" fill="#7e6d55"/>
+    <rect x="892" y="314" width="49" height="46" fill="#505a61"/>
+    <rect x="941" y="314" width="47" height="46" fill="#273038"/>
+  </g>
+  <text class="card-title" x="745" y="384">T3 Chat</text>
+  <text class="card-id" x="988" y="384" text-anchor="end">t3-chat</text>
+  <text class="card-note" x="745" y="414">暖灰 · Light / Dark</text>
+
+  <!-- Card: grove (SELECTED) -->
+  <rect x="1018" y="302" width="275" height="150" rx="12" fill="#252d44" stroke="#89a0ff" stroke-width="2.5" filter="url(#selected-glow)"/>
+  <g clip-path="url(#swatch-grove)">
+    <rect x="1034" y="314" width="49" height="46" fill="#18251f"/>
+    <rect x="1083" y="314" width="49" height="46" fill="#354f3c"/>
+    <rect x="1132" y="314" width="49" height="46" fill="#7eab76"/>
+    <rect x="1181" y="314" width="49" height="46" fill="#c6d99d"/>
+    <rect x="1230" y="314" width="47" height="46" fill="#eef2df"/>
+  </g>
+  <rect x="1200" y="292" width="80" height="24" rx="12" fill="#405aa8"/>
+  <text x="1240" y="309" font-size="12" text-anchor="middle" fill="#e5ebff">✓ 已选择</text>
+  <text class="card-title" x="1034" y="384">Grove</text>
+  <text class="card-id" x="1277" y="384" text-anchor="end">grove</text>
+  <text class="card-note" x="1034" y="414">林绿 · Light / Dark</text>
+
+  <!-- Card: ocean -->
+  <rect x="440" y="452" width="275" height="150" rx="12" fill="#25282e" stroke="#424854" stroke-width="1.5"/>
+  <g clip-path="url(#swatch-ocean)">
+    <rect x="456" y="464" width="49" height="46" fill="#0d2b3b"/>
+    <rect x="505" y="464" width="49" height="46" fill="#1b5b77"/>
+    <rect x="554" y="464" width="49" height="46" fill="#58b2d0"/>
+    <rect x="603" y="464" width="49" height="46" fill="#a7e0ec"/>
+    <rect x="652" y="464" width="47" height="46" fill="#e6f8fb"/>
+  </g>
+  <text class="card-title" x="456" y="534">Ocean</text>
+  <text class="card-id" x="699" y="534" text-anchor="end">ocean</text>
+  <text class="card-note" x="456" y="564">海蓝 · Light / Dark</text>
+
+  <!-- Card: ember -->
+  <rect x="729" y="452" width="275" height="150" rx="12" fill="#25282e" stroke="#424854" stroke-width="1.5"/>
+  <g clip-path="url(#swatch-ember)">
+    <rect x="745" y="464" width="49" height="46" fill="#351a13"/>
+    <rect x="794" y="464" width="49" height="46" fill="#8a3b20"/>
+    <rect x="843" y="464" width="49" height="46" fill="#e4813c"/>
+    <rect x="892" y="464" width="49" height="46" fill="#ffc07a"/>
+    <rect x="941" y="464" width="47" height="46" fill="#fff0d8"/>
+  </g>
+  <text class="card-title" x="745" y="534">Ember</text>
+  <text class="card-id" x="988" y="534" text-anchor="end">ember</text>
+  <text class="card-note" x="745" y="564">炭橙 · Light / Dark</text>
+
+  <!-- Card: iris -->
+  <rect x="1018" y="452" width="275" height="150" rx="12" fill="#25282e" stroke="#424854" stroke-width="1.5"/>
+  <g clip-path="url(#swatch-iris)">
+    <rect x="1034" y="464" width="49" height="46" fill="#231a33"/>
+    <rect x="1083" y="464" width="49" height="46" fill="#5c418e"/>
+    <rect x="1132" y="464" width="49" height="46" fill="#a98be8"/>
+    <rect x="1181" y="464" width="49" height="46" fill="#d8c8fb"/>
+    <rect x="1230" y="464" width="47" height="46" fill="#f5efff"/>
+  </g>
+  <text class="card-title" x="1034" y="534">Iris</text>
+  <text class="card-id" x="1277" y="534" text-anchor="end">iris</text>
+  <text class="card-note" x="1034" y="564">鸢尾紫 · Light / Dark</text>
+
+  <!-- active status bar -->
+  <rect x="440" y="622" width="892" height="42" rx="9" fill="#202b26" stroke="#36564a"/>
+  <circle cx="462" cy="643" r="5" fill="#6fd39f"/>
+  <text x="478" y="648" font-size="14" fill="#c6e8d2">当前生效：Grove　·　跟随 DSH 外观：浅色（系统）　·　themePreference 仍为 system</text>
+  <text x="1316" y="648" font-size="12" text-anchor="end" fill="#83a99a">无需刷新</text>
+
+  <text x="440" y="693" font-size="13" fill="#7e8896">切换立即生效；选择「关闭」或复位后，DSH 原生配色完整恢复。此区所有样式使用现有 dsh-pui-* 与 --dsw-* token。</text>
+  <text x="440" y="718" font-size="12" fill="#67707e">线框约束：网格 3 列 × 2 行 · 卡片 275×150 · gap 14 · 每张主题卡均为原生 input[type=radio]（视觉隐藏）的 label。</text>
+
+  <!-- callout badges -->
+  <g>
+    <circle cx="312" cy="421" r="14" fill="#ffb84d"/><text class="num" x="312" y="426">1</text>
+    <circle cx="402" cy="224" r="14" fill="#ffb84d"/><text class="num" x="402" y="229">2</text>
+    <circle cx="1170" cy="224" r="14" fill="#ffb84d"/><text class="num" x="1170" y="229">3</text>
+    <circle cx="1264" cy="336" r="14" fill="#ffb84d"/><text class="num" x="1264" y="341">4</text>
+    <circle cx="422" cy="643" r="14" fill="#ffb84d"/><text class="num" x="422" y="648">5</text>
+  </g>
+
+  <!-- legend -->
+  <line x1="40" y1="890" x2="1400" y2="890" stroke="#31343b"/>
+  <text class="legend" x="40" y="916">① Power UI 既有 settings.section　　② 新增 SectionGroup「T3Code 主题」　　③「恢复默认」→ resetGroup('t3Theme') 只还原本组　　④ 预设卡 → store.update → overrideTokens　　⑤ 生效态 / DSH 外观提示</text>
+  <text class="legend" x="40" y="940">说明：本图为 dsh-power-ui 方案示意，不是 DSH 官方界面截图；卡片色块仅表达「预览带」排版，不引用 T3Code 官方色值。</text>
+  <text class="legend" x="40" y="964">P0 = 1 个 t3ThemePreset 字段（off | t3-chat | grove | ocean | ember | iris）+ 5 张主题卡 + 关闭卡；P1 的按明暗配对见 图 3。</text>
+  <text class="legend" x="40" y="988">实现对应：T3-401 / T3-402 / T3-501 · 需求 FR-01 ~ FR-05 · 原型评审门 R1</text>
+</svg>

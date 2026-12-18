@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="t3-plan-states-title t3-plan-states-desc">
+  <title id="t3-plan-states-title">图 2：T3Code 主题控制器状态机与数据流</title>
+  <desc id="t3-plan-states-desc">P0 的 T3Code 主题控制器只有 off、active、unavailable 三个状态；overrideTokens 经 ThemeRuntime 与 ThemePresenter 写入 body 样式。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8aa4ff"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9aa3b5"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ffb84d"/>
+    </marker>
+  </defs>
+
+  <style>
+    text { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif; }
+    .small { font-size: 13px; fill: #97a0b3; }
+    .body { font-size: 15px; fill: #d2d7e2; }
+    .mono { font-family: "Cascadia Mono", Consolas, monospace; }
+  </style>
+
+  <rect width="1440" height="900" fill="#0b0d11"/>
+  <text x="40" y="30" font-size="20" font-weight="700" fill="#f0f2f6">图 2 · T3Code 主题控制器 — 状态机与数据流（P0）</text>
+  <text x="40" y="53" font-size="13" fill="#7f8795">依据：调研 §2.1 / §4.3　·　实现：T3-201 ~ T3-204、T3-501　·　必测：UT-06 ~ UT-16</text>
+
+  <!-- ============ A: state machine ============ -->
+  <rect x="40" y="70" width="1360" height="370" rx="14" fill="#15171c" stroke="#343946" stroke-width="1.5"/>
+  <text x="70" y="106" font-size="18" font-weight="700" fill="#edf0f6">A · 状态机：3 个状态，无中间态（成功即同步生效）</text>
+
+  <!-- OFF -->
+  <rect x="70" y="165" width="250" height="130" rx="14" fill="#22252c" stroke="#5b6375" stroke-width="1.5"/>
+  <text x="92" y="196" font-size="15" font-weight="700" fill="#9aa4b6" class="mono">OFF</text>
+  <text x="92" y="226" font-size="19" font-weight="700" fill="#e7ebf4">t3ThemePreset = 'off'</text>
+  <text x="92" y="253" class="body">没有 override layer</text>
+  <text x="92" y="276" class="body">显示 DSH 原生配色 · 默认</text>
+
+  <!-- ACTIVE -->
+  <rect x="470" y="145" width="390" height="178" rx="14" fill="#1d2845" stroke="#88a2ff" stroke-width="2"/>
+  <text x="494" y="176" font-size="15" font-weight="700" fill="#a9bcff" class="mono">ACTIVE · preset = 'grove'</text>
+  <text x="494" y="207" class="body">唯一 source：<tspan class="mono" fill="#b7c8ff">dsh-power-ui/t3-theme</tspan></text>
+  <text x="494" y="232" class="body">tokens = 只含 --dsw-alias-* 的 { light, dark } 对</text>
+  <text x="494" y="257" class="body">ThemeRuntime.overrides 有一层 seq；snapshot.active.tokens 已合成</text>
+  <text x="494" y="282" class="body">主题卡高亮「已选择」+ 生效态一行</text>
+  <text x="494" y="307" class="small">themePreference 不被本功能修改（仍由 DSH 原生 Appearance 管）</text>
+
+  <!-- UNAVAILABLE -->
+  <rect x="960" y="165" width="410" height="130" rx="14" fill="#2b2520" stroke="#8f7650" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="984" y="196" font-size="15" font-weight="700" fill="#d8b777" class="mono">UNAVAILABLE</text>
+  <text x="984" y="226" class="body">ctx.inject(['theme']) 回调不触发 / 无 overrideTokens</text>
+  <text x="984" y="252" class="body">卡片 disabled + 一行短提示；无 throw</text>
+  <text x="984" y="277" class="body">其余设置照常；不画假数据</text>
+
+  <!-- arrows -->
+  <path d="M 320 220 L 455 220" stroke="#8aa4ff" stroke-width="3" marker-end="url(#arrow-blue)"/>
+  <text x="387" y="207" text-anchor="middle" font-size="13" fill="#aab7d8">选择预设（store.update）</text>
+  <text x="387" y="242" text-anchor="middle" font-size="12" fill="#7c88a3">syncTheme() → overrideTokens()</text>
+
+  <path d="M 470 318 C 420 350, 260 350, 210 300" fill="none" stroke="#ffb84d" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
+  <text x="365" y="365" text-anchor="middle" font-size="13" fill="#e3bd82">选择「关闭」/ reset('t3Theme') → disposeLayer()</text>
+
+  <path d="M 620 145 C 640 103, 760 103, 780 145" fill="none" stroke="#8aa4ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+  <text x="700" y="93" text-anchor="middle" font-size="13" fill="#aab7d8">切换另一个 preset → 同 source 再调 = 整层替换（旧 disposer no-op）</text>
+
+  <path d="M 860 220 L 947 220" stroke="#9aa3b5" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#arrow-muted)"/>
+  <text x="902" y="207" text-anchor="middle" font-size="12" fill="#97a0b3">服务缺失</text>
+
+  <!-- invariants -->
+  <line x1="70" y1="391" x2="1370" y2="391" stroke="#2d3442"/>
+  <text x="70" y="414" font-size="13" fill="#c1c9d8">不变量　I1 只由 store 订阅触发 sync，<tspan fill="#ffd48a">不订阅 theme/change</tspan>（无反馈环）　｜　I2 同 preset 再次 sync 是 no-op（不重复 overrideTokens）</text>
+  <text x="70" y="433" font-size="13" fill="#c1c9d8">　　　　I3 切 off / 卸载 / 禁用 → 调同一 layer 的 disposer + unsubscribe，幂等，无 body 残留　｜　I4 DSH 切 light/dark 无需回调：composeActive 自动取 modes[active.colorScheme]</text>
+
+  <!-- ============ B: data flow ============ -->
+  <rect x="40" y="455" width="1360" height="285" rx="14" fill="#15171c" stroke="#343946" stroke-width="1.5"/>
+  <text x="70" y="489" font-size="18" font-weight="700" fill="#edf0f6">B · 一次选择的数据流：用户点 Grove（当前浅色）</text>
+
+  <!-- box 1 -->
+  <rect x="62" y="510" width="238" height="114" rx="10" fill="#22252c" stroke="#485067"/>
+  <text x="80" y="538" font-size="13" fill="#ffb84d" font-weight="700">① 点击卡片</text>
+  <text x="80" y="564" class="body">store.update({</text>
+  <text x="80" y="584" class="body mono" font-size="13">  t3ThemePreset: 'grove' })</text>
+  <text x="80" y="608" class="small">现有 client store 保存 + 通知</text>
+
+  <path d="M 300 566 L 328 566" stroke="#8aa4ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+
+  <rect x="338" y="510" width="238" height="114" rx="10" fill="#22252c" stroke="#485067"/>
+  <text x="356" y="538" font-size="13" fill="#ffb84d" font-weight="700">② ClientStore</text>
+  <text x="356" y="564" class="body">normalize → merge → 持久化</text>
+  <text x="356" y="588" class="body">所有 subscribers 收到</text>
+  <text x="356" y="608" class="small">我们只订阅 store</text>
+
+  <path d="M 576 566 L 604 566" stroke="#8aa4ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+
+  <rect x="614" y="510" width="294" height="114" rx="10" fill="#1e2d3e" stroke="#4b89b4"/>
+  <text x="632" y="538" font-size="13" fill="#77c4ef" font-weight="700">③ t3-theme controller · sync()</text>
+  <text x="632" y="563" class="text body">buildT3ThemeTokenOverrides('grove')</text>
+  <text x="632" y="586" font-size="12" fill="#9fcce7" class="mono">{ '--dsw-alias-bg-base': { light, dark }, … }</text>
+  <text x="632" y="608" class="small">纯函数；缓存在共享模块，无 IO</text>
+
+  <path d="M 908 566 L 936 566" stroke="#8aa4ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+
+  <rect x="946" y="510" width="280" height="114" rx="10" fill="#26304c" stroke="#6f87d3"/>
+  <text x="964" y="538" font-size="13" fill="#a9bcff" font-weight="700">④ ThemeRuntime.overrideTokens</text>
+  <text x="964" y="561" class="body" font-size="13">source = 'dsh-power-ui/t3-theme'</text>
+  <text x="964" y="583" class="body">validate {light,dark} → seq++ →</text>
+  <text x="964" y="604" class="body">overrides.set → publish() → theme/change</text>
+
+  <path d="M 1226 566 L 1254 566" stroke="#8aa4ff" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+
+  <rect x="1264" y="510" width="118" height="114" rx="10" fill="#22252c" stroke="#485067"/>
+  <text x="1280" y="538" font-size="13" fill="#ffb84d" font-weight="700">⑤ Presenter</text>
+  <text x="1280" y="562" class="small">ThemePresenter</text>
+  <text x="1280" y="581" class="small">.apply(snapshot)</text>
+  <text x="1280" y="600" class="small">body.style.</text>
+  <text x="1280" y="617" class="small">setProperty</text>
+
+  <!-- code strip -->
+  <rect x="62" y="644" width="1320" height="65" rx="8" fill="#0f1115" stroke="#2e3644"/>
+  <text x="82" y="668" font-size="12" fill="#7f8aa0">核心调用（不要改 source 字符串；返回值即 disposer，交给 ctx.effect teardown）</text>
+  <text x="82" y="694" font-size="13" fill="#c8d5f0" class="mono">const off = ctx.theme.overrideTokens('dsh-power-ui/t3-theme', { '--dsw-alias-bg-base': { light: '#…', dark: '#…' }, ... });  // 同 source 再调 = 整层替换</text>
+
+  <!-- ============ C: boundary cases ============ -->
+  <text x="40" y="775" font-size="18" font-weight="700" fill="#edf0f6">C · 边界用例（全部应成为 UT 断言）</text>
+  <rect x="40" y="788" width="670" height="88" rx="10" fill="#171b23" stroke="#31394a"/>
+  <text x="60" y="814" class="body">• 重复点同一 preset → 提前 return，overrideTokens 调用数不增</text>
+  <text x="60" y="838" class="body">• 切换 preset → 同 source 直接再调（不先 dispose 旧层），1 次 publish</text>
+  <text x="60" y="862" class="body">• 切 off → 调上次 disposer；snapshot 回原生；再次 off → no-op</text>
+  <rect x="728" y="788" width="672" height="88" rx="10" fill="#171b23" stroke="#31394a"/>
+  <text x="748" y="814" class="body">• theme service 缺失 → unavailable；不 throw；其它设置照常</text>
+  <text x="748" y="838" class="body">• DSH 切 light/dark / system → 不调用 sync，同 map 自动择边</text>
+  <text x="748" y="862" class="body">• 卸载 / 禁用 / HMR → unsubscribe + dispose 幂等，无 body 残留</text>
+
+  <text x="40" y="891" font-size="12" fill="#6f7888">图例：蓝线 = 正常路径；虚线 = 能力缺失的可降级路径；橙线 = 关闭/复位。本图为模块级示意，不是像素级 UI 稿（UI 见图 1）。</text>
+</svg>
