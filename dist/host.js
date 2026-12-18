@@ -204,6 +204,35 @@ function parseWorktreePorcelain(stdout = "") {
   pushCurrent();
   return entries;
 }
+function parseGitStatusPorcelainV2(stdout = "") {
+  let oid = "";
+  let branch = "";
+  let upstream = "";
+  let ahead = 0;
+  let behind = 0;
+  let dirty = false;
+  for (const rawLine of String(stdout || "").split(/\r?\n/)) {
+    const line = rawLine.replace(/\r$/, "");
+    if (!line) continue;
+    if (line.startsWith("# branch.oid ")) {
+      const value = line.slice("# branch.oid ".length).trim();
+      oid = value === "(initial)" ? "" : value;
+    } else if (line.startsWith("# branch.head ")) {
+      branch = line.slice("# branch.head ".length).trim();
+    } else if (line.startsWith("# branch.upstream ")) {
+      upstream = line.slice("# branch.upstream ".length).trim();
+    } else if (line.startsWith("# branch.ab ")) {
+      const match = line.match(/^# branch\.ab \+(\d+) -(\d+)$/);
+      if (match) {
+        ahead = Math.max(0, Number.parseInt(match[1], 10) || 0);
+        behind = Math.max(0, Number.parseInt(match[2], 10) || 0);
+      }
+    } else if (!line.startsWith("#")) {
+      dirty = true;
+    }
+  }
+  return { oid, branch, upstream, ahead, behind, dirty };
+}
 function summarizeGitError(stderr = "") {
   const lines = String(stderr || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const preferred = lines.find((l) => /^(?:error|fatal):/i.test(l)) ?? lines[0] ?? "Git command failed";
@@ -330,39 +359,34 @@ async function inspectWorkspaceGitContext(targetPath = "", {
         }
       }
     }
-    const [rawHead, operation, statusRes, countRes] = await Promise.all([
+    const [rawHead, operation, statusRes] = await Promise.all([
       readBoundedText(join(gitDir, "HEAD"), 1024),
       detectOperation(gitDir),
-      execGit(found.gitRootPath, ["-c", "core.quotepath=false", "status", "--porcelain"], {
-        timeoutMs: 2500
-      }),
-      execGit(found.gitRootPath, ["rev-list", "--left-right", "--count", "@{u}...HEAD"], {
+      execGit(found.gitRootPath, ["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch"], {
         timeoutMs: 2500
       })
     ]);
     const headState = parseHeadContent(rawHead);
+    const statusInfo = parseGitStatusPorcelainV2(statusRes.ok ? statusRes.stdout : "");
     const folderName = inferFolderName(startPath || found.gitRootPath);
     const worktreeName = isWorktree ? inferFolderName(found.gitRootPath) || folderName || basename(gitDir) : "";
-    const dirty = Boolean(statusRes.ok && statusRes.stdout.trim().length > 0);
-    let behind = 0;
-    let ahead = 0;
-    if (countRes.ok) {
-      const parts = countRes.stdout.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        behind = Math.max(0, Number.parseInt(parts[0], 10) || 0);
-        ahead = Math.max(0, Number.parseInt(parts[1], 10) || 0);
-      }
-    }
+    const statusBranch = statusInfo.branch === "(detached)" ? "" : statusInfo.branch;
+    const branch = headState.branch || statusBranch;
+    const detached = headState.detached || statusInfo.branch === "(detached)";
+    const headSha = headState.headSha || statusInfo.oid.slice(0, 7);
+    const dirty = Boolean(statusRes.ok && statusInfo.dirty);
+    const ahead = statusRes.ok ? statusInfo.ahead : 0;
+    const behind = statusRes.ok ? statusInfo.behind : 0;
     return storeCache({
-      available: Boolean(headState.branch || headState.headSha),
+      available: Boolean(branch || headSha),
       missing: false,
       isWorktree,
       worktreeName,
       repoName,
       folderName,
-      branch: headState.branch,
-      detached: headState.detached,
-      headSha: headState.headSha,
+      branch,
+      detached,
+      headSha,
       operation,
       dirty,
       ahead,
@@ -1318,7 +1342,13 @@ function createRoutesHandler({
         sendJson(res, 403, { ok: false, code: "FORBIDDEN", error: "Owner access required" });
         return;
       }
-      const target = new URL(req.url ?? "/", "http://127.0.0.1");
+      let target;
+      try {
+        target = new URL(req.url ?? "/", "http://127.0.0.1");
+      } catch {
+        sendJson(res, 400, { ok: false, code: "INVALID_URL", error: "Malformed request URL" });
+        return;
+      }
       const pathname = target.pathname;
       const method = (req.method ?? "GET").toUpperCase();
       if (pathname === `${ROUTE_PREFIX}/settings`) {
@@ -1511,6 +1541,21 @@ function readInitialJsonObject(filePath) {
   }
   return void 0;
 }
+async function renameWithRetry(fromPath, toPath) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await rename(fromPath, toPath);
+      return;
+    } catch (err) {
+      lastError = err;
+      const code = err.code;
+      if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") throw err;
+      if (attempt < 2) await new Promise((resolve2) => setTimeout(resolve2, 40 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
 async function writeJsonAtomic(filePath, payload) {
   const dir = path.dirname(filePath);
   await mkdir(dir, { recursive: true });
@@ -1520,7 +1565,7 @@ async function writeJsonAtomic(filePath, payload) {
 `;
   try {
     await writeFile(tmpPath, serialized, "utf8");
-    await rename(tmpPath, filePath);
+    await renameWithRetry(tmpPath, filePath);
   } catch (err) {
     try {
       await rm(tmpPath, { force: true });
@@ -1542,6 +1587,7 @@ function createSettingsStore(filePath, initialConfig) {
   };
   let current = initialMigration.settings;
   let writeQueue = Promise.resolve();
+  let migrationPersisted = !initialMigration.migrated;
   const enqueueWrite = (computeNext) => {
     const run = writeQueue.then(async () => {
       const next = computeNext();
@@ -1555,6 +1601,11 @@ function createSettingsStore(filePath, initialConfig) {
     );
     return run;
   };
+  if (!migrationPersisted) {
+    migrationPersisted = true;
+    void enqueueWrite(() => current).catch(() => {
+    });
+  }
   return {
     filePath,
     get() {

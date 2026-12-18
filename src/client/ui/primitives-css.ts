@@ -4,6 +4,8 @@
  * and `.dsh-pui-*` class prefixes to maintain light/dark parity with zero host leakage.
  */
 
+import { SIDEBAR_BEAM_PREVIEW_CSS } from './sidebar-beam-preview-css.ts';
+
 export const SETTINGS_STYLE_NAME = 'settings';
 
 export const SETTINGS_CSS = /* css */ `
@@ -32,6 +34,30 @@ export const SETTINGS_CSS = /* css */ `
   border: 0.5px solid var(--dsw-alias-state-error-primary);
   background: var(--dsw-alias-state-error-secondary);
   color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-pui-alert-with-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dsh-pui-alert-text {
+  min-width: 0;
+}
+
+.dsh-pui-alert-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dsh-pui-version-published {
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;
 }
@@ -549,311 +575,12 @@ export const SETTINGS_CSS = /* css */ `
   text-align: right;
 }
 
-/* Inline sidebar beam preview stage */
-@keyframes dsh-pui-stage-sweep {
-  0% { transform: translate3d(-56%, 0, 0); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translate3d(104%, 0, 0); opacity: 0; }
-}
+${SIDEBAR_BEAM_PREVIEW_CSS}
 
-@keyframes dsh-pui-hue {
-  0% { filter: hue-rotate(0deg); }
-  100% { filter: hue-rotate(360deg); }
-}
-
-@keyframes dsh-pui-p1 {
-  0% { transform: translate3d(-36%, -44%, 0) scale(0.78, 0.86); opacity: 0.08; }
-  24% { transform: translate3d(-8%, -46%, 0) scale(1.2, 1.1); opacity: 0.94; }
-  52% { transform: translate3d(26%, -40%, 0) scale(0.96, 0.94); opacity: 0.44; }
-  74% { transform: translate3d(12%, 42%, 0) scale(0.76, 0.85); opacity: 0.06; }
-  100% { transform: translate3d(-36%, -44%, 0) scale(0.78, 0.86); opacity: 0.08; }
-}
-
-@keyframes dsh-pui-p2 {
-  0% { transform: translate3d(38%, 44%, 0) scale(0.76, 0.86); opacity: 0.07; }
-  28% { transform: translate3d(12%, 46%, 0) scale(1.22, 1.12); opacity: 0.96; }
-  58% { transform: translate3d(-28%, 42%, 0) scale(1.02, 0.96); opacity: 0.48; }
-  80% { transform: translate3d(-12%, -42%, 0) scale(0.75, 0.85); opacity: 0.06; }
-  100% { transform: translate3d(38%, 44%, 0) scale(0.76, 0.86); opacity: 0.07; }
-}
-
-@keyframes dsh-pui-p3 {
-  0% { transform: translate3d(44%, -26%, 0) scale(0.78, 0.88); opacity: 0.06; }
-  22% { transform: translate3d(32%, -44%, 0) scale(1.16, 1.08); opacity: 0.92; }
-  46% { transform: translate3d(42%, 32%, 0) scale(0.88, 0.94); opacity: 0.22; }
-  68% { transform: translate3d(-34%, 44%, 0) scale(1.18, 1.1); opacity: 0.88; }
-  88% { transform: translate3d(-44%, -22%, 0) scale(0.8, 0.86); opacity: 0.12; }
-  100% { transform: translate3d(44%, -26%, 0) scale(0.78, 0.88); opacity: 0.06; }
-}
-
-.dsh-pui-beam-stage {
+.dsh-pui-stage-pair {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 18px;
-  border-radius: var(--dsw-radius-lg);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-module-platform);
-}
-
-.dsh-pui-beam-sample {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  max-width: 340px;
-  padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.dsh-pui-stage-layer,
-.dsh-pui-stage-glow,
-.dsh-pui-stage-fade {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.dsh-pui-stage-layer {
-  overflow: hidden;
-  z-index: 2;
-}
-
-.dsh-pui-stage-glow {
-  overflow: hidden;
-}
-
-.dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.42) 5%, #000 13%, #000 87%, rgba(0, 0, 0, 0.42) 95%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.42) 5%, #000 13%, #000 87%, rgba(0, 0, 0, 0.42) 95%, transparent 100%);
-}
-
-.dsh-pui-stage-border {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.25px;
-  pointer-events: none;
-  overflow: hidden;
-  background: transparent;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.dsh-pui-stage-slide {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transform: translate3d(22%, 0, 0);
-  opacity: 0.88;
-  will-change: transform, opacity;
-  animation: dsh-pui-stage-sweep calc(2.8s / var(--dsh-pui-sb-speed, 1)) linear infinite;
-}
-
-.dsh-pui-stage-plume,
-.dsh-pui-stage-edge {
-  position: absolute;
-  left: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--dsh-pui-stop-0) 12%,
-    var(--dsh-pui-stop-1) 28%,
-    var(--dsh-pui-stop-2) 44%,
-    var(--dsh-pui-stop-3) 60%,
-    var(--dsh-pui-stop-4) 76%,
-    var(--dsh-pui-stop-5) 88%,
-    transparent 100%
-  );
-}
-
-.dsh-pui-stage-plume {
-  bottom: -9px;
-  width: 54%;
-  height: 19px;
-  filter: blur(9px);
-  opacity: 0.32;
-}
-
-.dsh-pui-stage-edge {
-  bottom: -1.5px;
-  width: 58%;
-  height: 4px;
-  filter: blur(0.4px);
-  opacity: 0.94;
-}
-
-body[data-ds-dark-theme] .dsh-pui-stage-plume {
-  opacity: 0.5;
-}
-
-body[data-ds-dark-theme] .dsh-pui-stage-edge {
-  opacity: 0.98;
-}
-
-.dsh-pui-stage-p1,
-.dsh-pui-stage-p2,
-.dsh-pui-stage-p3 {
-  display: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'],
-.dsh-pui-beam-sample[data-style='pulse-outside'] {
-  border-color: var(--dsw-alias-border-l1);
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-layer,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-layer {
-  inset: -1px;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-border,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border {
-  padding: 1px;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-slide,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-slide {
-  transform: none;
-  opacity: 1;
-  animation: dsh-pui-hue calc(10s / var(--dsh-pui-sb-speed, 1)) linear infinite;
-  will-change: filter;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'][data-palette='accent'] .dsh-pui-stage-slide,
-.dsh-pui-beam-sample[data-style='pulse-outside'][data-palette='accent'] .dsh-pui-stage-slide {
-  animation: none;
-  filter: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-border .dsh-pui-stage-fade,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border .dsh-pui-stage-fade {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-edge,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-edge {
-  inset: 0;
-  width: auto;
-  height: auto;
-  background: none;
-  filter: saturate(1.4) brightness(0.9);
-  opacity: 0.96;
-}
-
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-edge,
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-edge {
-  filter: saturate(1.25) brightness(1.12);
-  opacity: 0.98;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p3,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p3 {
-  display: block;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--dsh-pui-spot-bg);
-  will-change: transform, opacity;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p1 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 32% 64% at 50% 50%, var(--dsh-pui-stop-0) 0%, color-mix(in srgb, var(--dsh-pui-stop-1) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p1 calc(4.1s / var(--dsh-pui-sb-speed, 1)) ease-in-out infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p2 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 34% 64% at 50% 50%, var(--dsh-pui-stop-2) 0%, color-mix(in srgb, var(--dsh-pui-stop-3) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p2 calc(5.7s / var(--dsh-pui-sb-speed, 1)) ease-in-out calc(-1.9s / var(--dsh-pui-sb-speed, 1)) infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p3,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p3 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 30% 66% at 50% 50%, var(--dsh-pui-stop-4) 0%, color-mix(in srgb, var(--dsh-pui-stop-5) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p3 calc(7.3s / var(--dsh-pui-sb-speed, 1)) ease-in-out calc(-3.8s / var(--dsh-pui-sb-speed, 1)) infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-glow .dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(to bottom, #fff 0%, transparent 10px, transparent calc(100% - 10px), #fff 100%), linear-gradient(to right, #fff 0%, transparent 16px, transparent calc(100% - 16px), #fff 100%);
-  -webkit-mask-composite: source-over;
-  mask-image: linear-gradient(to bottom, #fff 0%, transparent 10px, transparent calc(100% - 10px), #fff 100%), linear-gradient(to right, #fff 0%, transparent 16px, transparent calc(100% - 16px), #fff 100%);
-  mask-composite: add;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-plume {
-  inset: 0;
-  width: auto;
-  height: auto;
-  background: none;
-  filter: blur(7px) saturate(1.3);
-  opacity: 0.3;
-}
-
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-plume {
-  filter: blur(7px) saturate(1.2);
-  opacity: 0.38;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] {
-  overflow: visible;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-layer {
-  overflow: visible;
-  z-index: auto;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border {
-  z-index: 2;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-glow {
-  inset: -6px;
-  padding: 6px;
-  border-radius: calc(var(--dsw-radius-md) + 6px);
-  overflow: visible;
-  z-index: -1;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-glow .dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to right, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to right, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%);
-  mask-composite: intersect;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-plume {
-  inset: 6px;
-  width: auto;
-  height: auto;
-  background: none;
-  overflow: visible;
-  filter: blur(5px) saturate(1.3);
-  opacity: 0.56;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .dsh-pui-stage-sample-label {
@@ -878,7 +605,99 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   line-height: 1;
   font-weight: 500;
   background: var(--dsw-alias-interactive-bg-hover-accent, var(--dsw-alias-interactive-bg-hover));
-  color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}
+
+.dsh-pui-beam-sample[data-state='waiting'] .dsh-pui-stage-sample-tag {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+body[data-ds-dark-theme] .dsh-pui-beam-sample[data-state='waiting'] .dsh-pui-stage-sample-tag {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.2);
+}
+
+/* Inline working-composer stage preview (pure CSS conic-gradient) */
+@property --dsh-pui-cwp-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes dsh-pui-cwp-spin {
+  to {
+    --dsh-pui-cwp-angle: 360deg;
+  }
+}
+
+.dsh-pui-composer-stage {
+  display: flex;
+  justify-content: center;
+  padding: 6px 16px 10px;
+}
+
+.dsh-pui-composer-stage-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  max-width: 360px;
+  height: 62px;
+  padding: 15px 44px 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dsh-pui-composer-stage-line {
+  display: block;
+  width: 62%;
+  height: 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 22%, transparent);
+}
+
+.dsh-pui-composer-stage-line-short {
+  width: 38%;
+}
+
+.dsh-pui-composer-stage-send {
+  position: absolute;
+  right: 11px;
+  bottom: 10px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 16%, transparent);
+}
+
+.dsh-pui-composer-stage-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: calc(1.5px * var(--dsh-pui-cwp-thickness, 1));
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--dsh-pui-cwp-angle),
+    transparent 0deg,
+    var(--dsh-pui-stop-0) 30deg,
+    var(--dsh-pui-stop-1) 58deg,
+    var(--dsh-pui-stop-2) 86deg,
+    var(--dsh-pui-stop-3) 114deg,
+    var(--dsh-pui-stop-4) 142deg,
+    var(--dsh-pui-stop-5) 170deg,
+    transparent 215deg 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: dsh-pui-cwp-spin calc(3.2s / var(--dsh-pui-cwp-speed, 1)) linear infinite;
 }
 
 .dsh-pui-version-status {
@@ -933,7 +752,8 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   .dsh-pui-stage-slide,
   .dsh-pui-stage-p1,
   .dsh-pui-stage-p2,
-  .dsh-pui-stage-p3 {
+  .dsh-pui-stage-p3,
+  .dsh-pui-composer-stage-beam {
     animation: none !important;
     transition: none !important;
   }

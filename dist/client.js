@@ -117,6 +117,7 @@ function createDshBridge(ctx) {
     mainSessionId: void 0,
     sessionsById: /* @__PURE__ */ new Map(),
     workspaceOrder: [],
+    workspaceSessionCounts: /* @__PURE__ */ new Map(),
     signature: ""
   });
   let snapshot = emptySnapshot;
@@ -127,8 +128,10 @@ function createDshBridge(ctx) {
     const pinnedSet = new Set(workspacesState?.pinnedSessionIds ?? []);
     const sessionToWorkspace = /* @__PURE__ */ new Map();
     const workspaceOrder = [];
+    const workspaceSessionCounts = /* @__PURE__ */ new Map();
     for (const ws of workspaceItems) {
       workspaceOrder.push(ws.workspaceId);
+      workspaceSessionCounts.set(ws.workspaceId, ws.sessionIds?.length ?? 0);
       const wsTitle = ws.title && ws.title.trim() || basenameOfPath(ws.path) || ws.workspaceId;
       for (const sid of ws.sessionIds ?? []) {
         sessionToWorkspace.set(sid, {
@@ -209,6 +212,7 @@ function createDshBridge(ctx) {
       mainSessionId,
       sessionsById,
       workspaceOrder,
+      workspaceSessionCounts,
       signature
     });
   }
@@ -384,6 +388,8 @@ var EN = {
   "page.title": "Power UI",
   "common.resetDefaults": "Reset defaults",
   "common.syncError": "Failed to save setting to host; local preview remains active.",
+  "common.retry": "Retry",
+  "common.dismiss": "Dismiss",
   "base.group": "General",
   "base.enabled.title": "Enable Power UI",
   "base.enabled.desc": "Pause all border beams, sidebar monitor, layout enhancements, and reasoning effort slider without losing your settings.",
@@ -396,6 +402,8 @@ var EN = {
   "version.check.available": "Update available: v{latest} (current v{version}).",
   "version.check.openRelease": "View GitHub release",
   "version.check.copyCli": "Copy CLI upgrade command",
+  "version.check.copyTarball": "Copy .tgz URL",
+  "version.check.publishedAt": "Published {date}",
   "version.check.copied": "Copied",
   "version.check.upgradeHint": "In DSH Plugins UI, uninstall then add the v{latest} tarball URL, or run CLI:",
   "version.check.error": "Unable to check GitHub Releases right now ({detail}).",
@@ -413,6 +421,8 @@ var EN = {
   "effects.composerSpeed.desc": "Adjust the rotation speed of the working composer border beam.",
   "effects.composerThickness.title": "Beam thickness",
   "effects.composerThickness.desc": "Adjust the stroke and glow thickness of the working composer border beam.",
+  "effects.composerStage.title": "Working composer preview",
+  "effects.composerStage.desc": "Inline sample of the working-composer border beam at the current palette, speed and thickness.",
   "effects.preview.title": "Live preview",
   "effects.composerPreview.idleDesc": "Force-show the beam on every chat composer while idle so you can compare palettes immediately.",
   "effects.composerPreview.activeDesc": "Preview active: every chat composer is showing the beam. Close settings or click Stop preview to restore.",
@@ -431,6 +441,8 @@ var EN = {
   "effects.sidebarSpeed.desc": "Adjust the sweep and pulse speed of the sidebar running border beam.",
   "effects.sidebarStage.sample": "Preview: Active conversation",
   "effects.sidebarStage.badge": "Running",
+  "effects.sidebarStage.waitingSample": "Preview: Waiting for confirmation",
+  "effects.sidebarStage.waitingBadge": "Waiting",
   "effects.sidebarPreview.idleDesc": "Temporarily preview the sidebar border beam and Running group item while idle to compare palettes.",
   "effects.sidebarPreview.activeDesc": "Preview active: showing the border beam and sample item in the sidebar. Click Stop preview to restore.",
   "effects.sidebarHideNativeSpinner.title": "Hide native running indicator",
@@ -536,11 +548,20 @@ var EN = {
   "monitor.aria": "Running conversations monitor",
   "monitor.resizeAria": "Resize monitor group height",
   "monitor.resizeTip": "Drag to resize height; double-click to reset",
+  "monitor.resizeValue": "Current height {height}px",
   "monitor.preview": "Preview",
   "monitor.waiting": "Waiting",
   "monitor.subtasks": "{count} subagents",
   "monitor.clearRead": "Clear read",
   "monitor.dismiss": "Dismiss",
+  "monitor.status.running": "Running",
+  "monitor.status.waiting": "Waiting for confirmation",
+  "monitor.status.unread": "Unread",
+  "monitor.status.read": "Recently read",
+  "monitor.time.justNow": "just now",
+  "monitor.time.minutesAgo": "{count} min ago",
+  "monitor.time.hoursAgo": "{count} h ago",
+  "monitor.time.daysAgo": "{count} d ago",
   "limit.showMore": "Show {count} more",
   "limit.collapse": "Collapse",
   "overview.pin": "Pin Overview panel",
@@ -560,13 +581,18 @@ var EN = {
   "git.missing": "Deleted",
   "git.dirty": "Uncommitted changes",
   "git.ahead": "{count} ahead",
-  "git.behind": "{count} behind"
+  "git.behind": "{count} behind",
+  "git.branchCount": "{count} / {total} branches",
+  "git.refreshBranches": "Refresh branches",
+  "git.dirtySummary": "Uncommitted changes · click refresh"
 };
 var ZH_CN = {
   "nav.label": "Power UI",
   "page.title": "Power UI",
   "common.resetDefaults": "恢复默认",
   "common.syncError": "无法保存设置到宿主，当前变更仅在本地临时生效。",
+  "common.retry": "重试",
+  "common.dismiss": "关闭",
   "base.group": "基础控制",
   "base.enabled.title": "启用 Power UI",
   "base.enabled.desc": "关闭后立即清除所有流光、监控分组、布局增强与推理等级滑条，同时保留当前配置。",
@@ -579,6 +605,8 @@ var ZH_CN = {
   "version.check.available": "发现新版本 v{latest}（当前 v{version}）。",
   "version.check.openRelease": "查看 GitHub 发布页",
   "version.check.copyCli": "复制 CLI 升级命令",
+  "version.check.copyTarball": "复制 .tgz 链接",
+  "version.check.publishedAt": "发布于 {date}",
   "version.check.copied": "已复制",
   "version.check.upgradeHint": "在 DSH「插件」页卸载后粘贴 v{latest} 产物链接重装，或运行 CLI：",
   "version.check.error": "暂时无法连接 GitHub 发布页（{detail}）。",
@@ -596,6 +624,8 @@ var ZH_CN = {
   "effects.composerSpeed.desc": "调节工作时输入框流光的旋转速度。",
   "effects.composerThickness.title": "流光粗细",
   "effects.composerThickness.desc": "调节工作时输入框流光的边框与光晕粗细。",
+  "effects.composerStage.title": "工作时输入框流光预览",
+  "effects.composerStage.desc": "内联预览当前配色、速度与粗细下的输入框流光。",
   "effects.preview.title": "实时预览",
   "effects.composerPreview.idleDesc": "空闲时强制在所有对话输入框点亮流光，方便随时对比色板与粗细效果。",
   "effects.composerPreview.activeDesc": "预览中：当前所有对话输入框均已点亮流光，关闭设置或点击「停止预览」恢复。",
@@ -614,6 +644,8 @@ var ZH_CN = {
   "effects.sidebarSpeed.desc": "调节侧栏运行中会话流光的流动与呼吸速度。",
   "effects.sidebarStage.sample": "预览：进行中的会话",
   "effects.sidebarStage.badge": "进行中",
+  "effects.sidebarStage.waitingSample": "预览：待确认的会话",
+  "effects.sidebarStage.waitingBadge": "待确认",
   "effects.sidebarPreview.idleDesc": "空闲时也可在真实侧栏预览流光边框与监控分组效果，方便挑色板。",
   "effects.sidebarPreview.activeDesc": "预览中：左侧栏已展示示例运行项与流光边框，点击「停止预览」恢复。",
   "effects.sidebarHideNativeSpinner.title": "隐藏原生运行指示器",
@@ -719,11 +751,20 @@ var ZH_CN = {
   "monitor.aria": "进行中会话监控",
   "monitor.resizeAria": "调整监控分组高度",
   "monitor.resizeTip": "拖拽调整高度，双击恢复默认",
+  "monitor.resizeValue": "当前高度 {height}px",
   "monitor.preview": "预览",
   "monitor.waiting": "待确认",
   "monitor.subtasks": "{count} 子任务",
   "monitor.clearRead": "清空已读",
   "monitor.dismiss": "移除",
+  "monitor.status.running": "进行中",
+  "monitor.status.waiting": "等待确认",
+  "monitor.status.unread": "未读",
+  "monitor.status.read": "最近已读",
+  "monitor.time.justNow": "刚刚",
+  "monitor.time.minutesAgo": "{count} 分钟前",
+  "monitor.time.hoursAgo": "{count} 小时前",
+  "monitor.time.daysAgo": "{count} 天前",
   "limit.showMore": "显示另外 {count} 条",
   "limit.collapse": "收起",
   "overview.pin": "固定右侧概览",
@@ -743,7 +784,10 @@ var ZH_CN = {
   "git.missing": "已删除",
   "git.dirty": "有未提交更改",
   "git.ahead": "领先 {count}",
-  "git.behind": "落后 {count}"
+  "git.behind": "落后 {count}",
+  "git.branchCount": "显示 {count} / {total} 个分支",
+  "git.refreshBranches": "刷新分支",
+  "git.dirtySummary": "有未提交更改 · 点击刷新"
 };
 var DICTS = {
   en: EN,
@@ -1162,6 +1206,61 @@ function migratePersistedSettings(rawInput, baseline = DEFAULT_SETTINGS) {
     previousPluginVersion: rawPluginVer,
     migrated,
     downgradedFromFutureSchema: rawSchema > SETTINGS_SCHEMA_VERSION
+  };
+}
+
+// src/client/dom-observer-hub.ts
+var hubs = /* @__PURE__ */ new WeakMap();
+var OBSERVED_ATTRIBUTE_FILTER = [
+  "data-row-key",
+  "data-state",
+  "aria-expanded",
+  "data-session-panel",
+  "class",
+  "data-ds-dark-theme"
+];
+function getMutationObserverCtor(doc) {
+  return doc.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
+}
+function subscribeDomObserver(doc, listener) {
+  if (!doc?.body) return () => {
+  };
+  const Ctor = getMutationObserverCtor(doc);
+  if (!Ctor) return () => {
+  };
+  let hub = hubs.get(doc);
+  if (!hub) {
+    const created = {
+      observer: new Ctor((records) => {
+        for (const current of [...created.listeners]) {
+          if (!created.listeners.has(current)) continue;
+          try {
+            current(records);
+          } catch {
+          }
+        }
+      }),
+      listeners: /* @__PURE__ */ new Set()
+    };
+    created.observer.observe(doc.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [...OBSERVED_ATTRIBUTE_FILTER]
+    });
+    hubs.set(doc, created);
+    hub = created;
+  }
+  hub.listeners.add(listener);
+  let subscribed = true;
+  return () => {
+    if (!subscribed) return;
+    subscribed = false;
+    hub?.listeners.delete(listener);
+    if (hub && hub.listeners.size === 0) {
+      hub.observer.disconnect();
+      hubs.delete(doc);
+    }
   };
 }
 
@@ -2272,7 +2371,7 @@ function createMenuBridge(options) {
   var composerBarPrevShadow = "";
   var seatColor = "";
   var seatLevels = null;
-  var observer = null;
+  var unsubscribeObserver = null;
   var timer = null;
   var disposed = false;
   var seatLabels = options.seatLabels;
@@ -2405,24 +2504,19 @@ function createMenuBridge(options) {
   function start() {
     scan();
     var MO = win && (win.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null));
-    if (typeof MO === "function") {
-      try {
-        var scanPending = false;
-        observer = new MO(function() {
-          if (scanPending) return;
-          scanPending = true;
-          (typeof win.requestAnimationFrame === "function" && doc.visibilityState !== "hidden" ? win.requestAnimationFrame.bind(win) : function(cb) {
-            (win.setTimeout || setTimeout)(cb, 16);
-          })(function() {
-            scanPending = false;
-            if (!disposed) scan();
-          });
+    if (typeof MO === "function" && doc) {
+      var scanPending = false;
+      unsubscribeObserver = subscribeDomObserver(doc, function() {
+        if (scanPending) return;
+        scanPending = true;
+        (typeof win.requestAnimationFrame === "function" && doc.visibilityState !== "hidden" ? win.requestAnimationFrame.bind(win) : function(cb) {
+          (win.setTimeout || setTimeout)(cb, 16);
+        })(function() {
+          scanPending = false;
+          if (!disposed) scan();
         });
-        observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
-        return;
-      } catch (error) {
-        observer = null;
-      }
+      });
+      return;
     }
     if (win && typeof win.setInterval === "function") timer = win.setInterval(scan, 400);
   }
@@ -2529,12 +2623,12 @@ function createMenuBridge(options) {
       }
       composerBar = null;
       composerBarPrevShadow = "";
-      if (observer !== null) {
+      if (unsubscribeObserver !== null) {
         try {
-          observer.disconnect();
+          unsubscribeObserver();
         } catch (error) {
         }
-        observer = null;
+        unsubscribeObserver = null;
       }
       if (timer !== null) {
         try {
@@ -2972,11 +3066,11 @@ function CodexEffortSlider(props) {
     seatNames.push(catalogLevels[n].name);
   }
   seatNamesRef.current = seatNames;
-  var useLayoutEffect2 = import_react.default.useLayoutEffect || import_react.default.useEffect;
+  var useLayoutEffect3 = import_react.default.useLayoutEffect || import_react.default.useEffect;
   var seatWidthLabels = host && !autoMode && levelCount > 1 ? levels.map(function(level) {
     return level.name;
   }).join("\n") : null;
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     if (bridgeRef.current) bridgeRef.current.setSeatLevels(seatWidthLabels);
   }, [host, seatWidthLabels]);
   visualRef.current = {
@@ -3032,10 +3126,10 @@ function CodexEffortSlider(props) {
     if (partsRef.current) paintPosition(partsRef.current, pct, levelsRef.current.length, visualRef.current.palette, time);
     paintLevel(pct, index);
   }
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     return cancelMotion;
   }, [scope, host, locked, autoMode, levelCount]);
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     if (pending.timer !== null && (locked || autoMode || !settings.wheelTrack || levelCount < 2)) {
       cancelWheel();
       cancelMotion();
@@ -3063,7 +3157,7 @@ function CodexEffortSlider(props) {
       clearTimeout(handle);
     };
   }, [optimisticId, pending]);
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     pending.active = true;
     optimisticIdRef.current = null;
     setBusy(false);
@@ -3076,7 +3170,7 @@ function CodexEffortSlider(props) {
       pending.queued = null;
     };
   }, [pending]);
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     if (!liveLevelKey || state.pending || state.status !== "ready" || state.routable === false) return;
     if (currentState() !== state) return;
     if (!liveLevels.length) {
@@ -3452,7 +3546,7 @@ function CodexEffortSlider(props) {
     },
     [scope, host, locked, autoMode, levelCount, settings.wheelTrack]
   );
-  useLayoutEffect2(function() {
+  useLayoutEffect3(function() {
     var node = trackRef.current;
     if (!host || !node || locked || autoMode || !settings.wheelTrack || levelCount < 2) return;
     function onWheel(event) {
@@ -3467,7 +3561,7 @@ function CodexEffortSlider(props) {
     return function() {
       node.removeEventListener("wheel", onWheel);
     };
-  });
+  }, [host, locked, autoMode, settings.wheelTrack, levelCount, wheelGesture, effectiveIndex]);
   function cancelMotion() {
     activePointerRef.current = null;
     autoDragStartRef.current = null;
@@ -3730,6 +3824,8 @@ effortExports.__internals = {
   POINTER_SPEED_TAU,
   motionStep,
   motionSettled,
+  snapOnRelease,
+  wheelStep,
   decayPointerSpeed,
   releaseIndexFor,
   clampAbs
@@ -3793,10 +3889,11 @@ var BEAM_PALETTE_GL = Object.freeze({
   ])
 });
 var ACCENT_FALLBACK_HEX = "#4D6BFE";
+var ACCENT_CSS_TOKEN = `var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX}))`;
 var ACCENT_CSS_COLORS = Object.freeze([
-  `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`,
-  `color-mix(in srgb, var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX}) 72%, white)`,
-  `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`
+  ACCENT_CSS_TOKEN,
+  `color-mix(in srgb, ${ACCENT_CSS_TOKEN} 72%, white)`,
+  ACCENT_CSS_TOKEN
 ]);
 var WAITING_PALETTE_HEX = Object.freeze([
   "#D97706",
@@ -3867,7 +3964,7 @@ function getPaletteSwatch(paletteKey) {
     case "neon":
       return "conic-gradient(from 30deg, #00D6FA, #4766FF, #D133FA, #FA3394, #00D6FA)";
     case "accent":
-      return `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`;
+      return `linear-gradient(135deg, var(--dsw-alias-state-business-primary, ${ACCENT_FALLBACK_HEX}), color-mix(in srgb, var(--dsw-alias-state-business-primary, ${ACCENT_FALLBACK_HEX}) 55%, white))`;
   }
 }
 
@@ -4001,6 +4098,7 @@ var BEAM_FRAG_SRC = `
     float thickness = clamp(u_thickness, 0.25, 2.0);
     float sd = sdRoundedBox(p, hs, r);
     if (sd > u_pad) { gl_FragColor = vec4(0.0); return; }
+    if (sd < -max(3.0 * u_glow * 0.72, 3.0)) { gl_FragColor = vec4(0.0); return; }
     float distIn = max(0.0, -sd);
     float outsideFade = min(max(u_pad - 0.4, 0.5), 4.4 * thickness);
     float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
@@ -4023,6 +4121,14 @@ var BEAM_FRAG_SRC = `
     vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
     float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
     acc += blobGain * blobs;
+    // Subtle dark-mode static base ring: keeps the bezel perceptible while the short arc is on the far side.
+    float ringWidth = max(1.0, 1.5 * thickness);
+    float darkRing = 0.12 * u_dark * (1.0 - smoothstep(0.0, ringWidth, abs(sd)));
+    if (darkRing > 0.0) {
+      vec4 ringColor = samplePalette(aParam);
+      acc.rgb += ringColor.rgb * darkRing;
+      acc.a += darkRing;
+    }
     float total = acc.a;
     if (total <= 0.0001) { gl_FragColor = vec4(0.0); return; }
     vec3 rgb = acc.rgb / total;
@@ -4067,17 +4173,19 @@ function resolveAccentRgb() {
     if (typeof document === "undefined") return DEFAULT_ACCENT_RGB;
     const docEl = document.documentElement;
     if (!docEl || typeof getComputedStyle !== "function") return DEFAULT_ACCENT_RGB;
-    for (const el of [document.body, docEl]) {
-      if (!el) continue;
-      const rawPrimary = (getComputedStyle(el)?.getPropertyValue?.("--dsw-alias-brand-primary") ?? "").trim();
-      const direct = readCanvasRgb(rawPrimary);
-      if (direct) return direct;
+    for (const varName of ["--dsw-alias-state-business-primary", "--dsw-alias-brand-primary"]) {
+      for (const el of [document.body, docEl]) {
+        if (!el) continue;
+        const raw = (getComputedStyle(el)?.getPropertyValue?.(varName) ?? "").trim();
+        const direct = readCanvasRgb(raw);
+        if (direct) return direct;
+      }
     }
     if (!persistentAccentEl || !persistentAccentEl.isConnected) {
       const probe = document.createElement("span");
       probe.setAttribute("data-dsh-pui-accent-probe", "true");
       probe.setAttribute("aria-hidden", "true");
-      probe.style.cssText = "position:fixed;left:-9999px;top:-9999px;color:var(--dsw-alias-brand-primary,#4D6BFE);pointer-events:none;visibility:hidden";
+      probe.style.cssText = "position:fixed;left:-9999px;top:-9999px;color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4D6BFE));pointer-events:none;visibility:hidden";
       (document.head || document.body)?.append?.(probe);
       persistentAccentEl = probe;
     }
@@ -4098,7 +4206,14 @@ function resolveBeamColors(paletteKey) {
 }
 function initBeamGl(canvas) {
   try {
-    const gl = canvas.getContext?.("webgl", {
+    const gl = canvas.getContext?.("webgl2", {
+      alpha: true,
+      antialias: false,
+      premultipliedAlpha: true,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false
+    }) || canvas.getContext?.("webgl", {
       alpha: true,
       antialias: false,
       premultipliedAlpha: true,
@@ -4287,13 +4402,15 @@ function ComposerWorkingBeam({
   (0, import_react2.useEffect)(() => {
     const st = animRef.current;
     if (st.glFailed) return;
-    const shouldRun = st.active || st.fade > 1e-3;
-    if (!shouldRun || st.box.w < 20 || st.box.h < 20) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const targetEl = frame || canvas;
     let inViewport = true;
-    const isVisible = () => isTargetVisible(targetEl, inViewport);
+    let visibilityCache = isTargetVisible(targetEl, inViewport);
+    const isVisible = () => visibilityCache;
+    const refreshVisibility = () => {
+      visibilityCache = isTargetVisible(targetEl, inViewport);
+    };
     const isFocused = () => typeof document !== "undefined" ? document.hasFocus?.() !== false : true;
     if (!st.glState) {
       st.glState = initBeamGl(canvas);
@@ -4416,6 +4533,7 @@ function ComposerWorkingBeam({
     let count = 0;
     let paletteAt = -Infinity;
     let lastDark;
+    let darkTheme = isDarkThemeActive();
     let uploaded;
     const drawFrame = (now) => {
       const visible = isVisible();
@@ -4457,7 +4575,7 @@ function ComposerWorkingBeam({
         st.lastTs = 0;
         return;
       }
-      const isDark = isDarkThemeActive();
+      const isDark = darkTheme;
       let paletteChanged = false;
       if (!count || lastDark !== isDark || followsAccent && now - paletteAt >= 500) {
         const colors = resolveBeamColors(st.paletteKey);
@@ -4526,6 +4644,7 @@ function ComposerWorkingBeam({
           const latest = entries[entries.length - 1];
           if (!latest) return;
           inViewport = Boolean(latest.isIntersecting);
+          refreshVisibility();
           wake();
         },
         { threshold: 0 }
@@ -4534,22 +4653,34 @@ function ComposerWorkingBeam({
     }
     wake();
     const win = globalThis.window || globalThis;
+    const unsubTheme = subscribeDomObserver(document, () => {
+      const nextDark = isDarkThemeActive();
+      if (nextDark !== darkTheme) {
+        darkTheme = nextDark;
+        wake();
+      }
+    });
+    const onViewportChanged = () => {
+      refreshVisibility();
+      wake();
+    };
     canvas.addEventListener?.("webglcontextlost", onContextLost, false);
-    document.addEventListener?.("visibilitychange", wake);
+    document.addEventListener?.("visibilitychange", onViewportChanged);
     win?.addEventListener?.("focus", wake);
     win?.addEventListener?.("blur", wake);
-    win?.addEventListener?.("resize", wake);
+    win?.addEventListener?.("resize", onViewportChanged);
     return () => {
       st.wake = null;
       pause();
       io?.disconnect?.();
+      unsubTheme();
       canvas.removeEventListener?.("webglcontextlost", onContextLost, false);
-      document.removeEventListener?.("visibilitychange", wake);
+      document.removeEventListener?.("visibilitychange", onViewportChanged);
       win?.removeEventListener?.("focus", wake);
       win?.removeEventListener?.("blur", wake);
-      win?.removeEventListener?.("resize", wake);
+      win?.removeEventListener?.("resize", onViewportChanged);
     };
-  }, [frame, active, box.w, box.h, box.r, paletteKey, motion]);
+  }, [frame, motion]);
   (0, import_react2.useEffect)(() => {
     const st = animRef.current;
     const motionActive = Boolean(motion?.active);
@@ -4558,7 +4689,7 @@ function ComposerWorkingBeam({
     if (!st.glFailed && (st.active || st.fade > 1e-3) && (modeChanged || !st.raf && !st.cancelMotion && !st.timer)) {
       st.wake?.();
     }
-  });
+  }, [active, box.w, box.h, box.r, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
   (0, import_react2.useEffect)(() => {
     return () => {
       const st = animRef.current;
@@ -4589,7 +4720,6 @@ function ComposerWorkingBeam({
       }
     };
   }, []);
-  if (box.w < 20 || box.h < 20) return null;
   if (fallback) {
     const pad = Math.max(5, Math.ceil(3.5 * clampedThickness + 1.5));
     const inset = 0.5;
@@ -4601,6 +4731,21 @@ function ComposerWorkingBeam({
     const d = `M ${left + r} ${top} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${top + r} V ${bottom - r} A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${left + r} A ${r} ${r} 0 0 1 ${left} ${bottom - r} V ${top + r} A ${r} ${r} 0 0 1 ${left + r} ${top} Z`;
     const cols = resolveBeamColors(paletteKey);
     const toRgb = (c) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+    const sampleStop = (t) => {
+      const pos = t * Math.max(1, cols.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(cols.length - 1, lo + 1);
+      const f = pos - lo;
+      const a = cols[lo];
+      const b = cols[hi];
+      return [
+        a[0] + (b[0] - a[0]) * f,
+        a[1] + (b[1] - a[1]) * f,
+        a[2] + (b[2] - a[2]) * f,
+        a[3] + (b[3] - a[3]) * f
+      ];
+    };
+    const stops = Array.from({ length: 6 }, (_, i) => sampleStop(i / 5));
     const gradId = `dsh-pui-beam-fb-${paletteKey || "gemini"}-${reactId}`;
     const svgStyle = {
       "--dsh-pui-beam-speed": String(clampedSpeed),
@@ -4624,7 +4769,28 @@ function ComposerWorkingBeam({
         fill: "none",
         "aria-hidden": "true"
       },
-      /* @__PURE__ */ import_react2.default.createElement("defs", null, /* @__PURE__ */ import_react2.default.createElement("linearGradient", { id: gradId, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, /* @__PURE__ */ import_react2.default.createElement("stop", { offset: "0%", stopColor: toRgb(cols[0]) }), /* @__PURE__ */ import_react2.default.createElement("stop", { offset: "50%", stopColor: toRgb(cols[Math.floor(cols.length / 2)]) }), /* @__PURE__ */ import_react2.default.createElement("stop", { offset: "100%", stopColor: toRgb(cols[cols.length - 1]) }))),
+      /* @__PURE__ */ import_react2.default.createElement("defs", null, /* @__PURE__ */ import_react2.default.createElement("linearGradient", { id: gradId, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, stops.map((stop, index) => /* @__PURE__ */ import_react2.default.createElement(
+        "stop",
+        {
+          key: index,
+          offset: `${Math.round(index / 5 * 100)}%`,
+          stopColor: toRgb(stop)
+        }
+      ))), /* @__PURE__ */ import_react2.default.createElement("filter", { id: `${gradId}-glow`, x: "-20%", y: "-20%", width: "140%", height: "140%" }, /* @__PURE__ */ import_react2.default.createElement("feGaussianBlur", { stdDeviation: "3.5" }))),
+      /* @__PURE__ */ import_react2.default.createElement(
+        "path",
+        {
+          className: "dsh-pui-composer-beam-arc-glow",
+          d,
+          pathLength: 100,
+          stroke: `url(#${gradId})`,
+          strokeWidth: Number((3.2 * clampedThickness).toFixed(2)),
+          strokeLinecap: "round",
+          strokeDasharray: "32 68",
+          opacity: 0.42,
+          filter: `url(#${gradId}-glow)`
+        }
+      ),
       /* @__PURE__ */ import_react2.default.createElement(
         "path",
         {
@@ -4660,7 +4826,6 @@ function ComposerWorkingBeam({
     }
   );
 }
-var selectSelf = (snapshot) => snapshot;
 function createComposerOverlaySlotComponent({
   store,
   bridge,
@@ -4680,20 +4845,10 @@ function createComposerOverlaySlotComponent({
       bridge.getSnapshot,
       bridge.getSnapshot
     );
-    const sessionsSnap = props.useSessions?.(selectSelf);
-    const workspacesSnap = props.useWorkspaces?.(selectSelf);
-    const statusesMap = props.useSessionStatus?.(selectSelf);
-    (0, import_react2.useEffect)(() => {
-      if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
-    }, [sessionsSnap]);
-    (0, import_react2.useEffect)(() => {
-      if (workspacesSnap) bridge.setWorkspacesSnapshot(workspacesSnap);
-    }, [workspacesSnap]);
-    (0, import_react2.useEffect)(() => {
-      if (statusesMap) bridge.setSessionStatuses(statusesMap);
-    }, [statusesMap]);
     const sid = props.sessionId;
-    const statusFromHook = sid ? statusesMap?.get(sid) : void 0;
+    const statusFromHook = props.useSessionStatus?.(
+      (statuses) => sid ? statuses.get(sid) : void 0
+    );
     const statusFromBridge = sid ? bridgeSnap.sessionsById.get(sid)?.status : void 0;
     const running = Boolean(
       statusFromHook?.running ?? statusFromBridge?.running ?? (statusFromBridge ? statusFromBridge.activeSubagentCount > 0 : false)
@@ -4760,8 +4915,19 @@ function createComposerPreviewFallback({
   let rootHost = null;
   let reactRoot = null;
   let currentCard = null;
-  let observer = null;
+  let unsubscribeObserver = null;
+  let syncScheduled = false;
   let disposed = false;
+  function scheduleSync() {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
   function clearPortal() {
     if (reactRoot) {
       try {
@@ -4818,17 +4984,14 @@ function createComposerPreviewFallback({
       reactRoot.render(node);
     }
   }
-  const unsub = store.subscribe(sync);
-  if (typeof MutationObserver === "function" && doc?.body) {
-    observer = new MutationObserver((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target;
-        return !target?.hasAttribute?.("data-dsh-pui-beam-preview-portal");
-      });
-      if (relevant) sync();
+  const unsub = store.subscribe(scheduleSync);
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target;
+      return !target?.hasAttribute?.("data-dsh-pui-beam-preview-portal");
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
   sync();
   return {
     setSlotMounted(mounted) {
@@ -4840,8 +5003,8 @@ function createComposerPreviewFallback({
       if (disposed) return;
       disposed = true;
       unsub();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearPortal();
       cleanupAccentProbe();
     }
@@ -4898,6 +5061,18 @@ function ChevronDownIcon() {
 }
 function SearchIcon() {
   return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement("circle", { cx: "7", cy: "7", r: "4.5", stroke: "currentColor", strokeWidth: "1.3" }), /* @__PURE__ */ import_react3.default.createElement("path", { d: "M10.5 10.5L13.5 13.5", stroke: "currentColor", strokeWidth: "1.3", strokeLinecap: "round" }));
+}
+function RefreshIcon() {
+  return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement(
+    "path",
+    {
+      d: "M13 8a5 5 0 1 1-1.46-3.54M13 2.8v2.9h-2.9",
+      stroke: "currentColor",
+      strokeWidth: "1.3",
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    }
+  ));
 }
 function CheckIcon() {
   return /* @__PURE__ */ import_react3.default.createElement("svg", { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }, /* @__PURE__ */ import_react3.default.createElement(
@@ -4973,7 +5148,8 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
   const [switching, setSwitching] = (0, import_react3.useState)("");
   const [query, setQuery] = (0, import_react3.useState)("");
   const [errorMsg, setErrorMsg] = (0, import_react3.useState)("");
-  const [popoverCoords, setPopoverCoords] = (0, import_react3.useState)({ top: 0, left: 0 });
+  const [activeIndex, setActiveIndex] = (0, import_react3.useState)(-1);
+  const [popoverCoords, setPopoverCoords] = (0, import_react3.useState)({ top: 0, left: 0, openAbove: false });
   const triggerRef = (0, import_react3.useRef)(null);
   const popoverRef = (0, import_react3.useRef)(null);
   const searchRef = (0, import_react3.useRef)(null);
@@ -5057,13 +5233,22 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-    const left = Math.max(8, Math.min(rect.left, vw - 292));
-    const top = Math.max(8, rect.top - 8);
-    setPopoverCoords({ top, left });
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const width = popoverRef.current?.offsetWidth || 292;
+    const estimatedHeight = popoverRef.current?.offsetHeight || 320;
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    const openAbove = rect.bottom + 4 + estimatedHeight > vh - 12 && rect.top - 4 - estimatedHeight >= 12;
+    const preferredTop = openAbove ? rect.bottom + 4 : rect.top - 4 - estimatedHeight;
+    const top = Math.max(8, Math.min(preferredTop, Math.max(8, vh - estimatedHeight - 8)));
+    setPopoverCoords({ top, left, openAbove });
   }, []);
+  (0, import_react3.useLayoutEffect)(() => {
+    if (branchOpen) updatePopoverPosition();
+  }, [branchOpen, branches, loadingBranches, errorMsg, updatePopoverPosition]);
   (0, import_react3.useEffect)(() => {
     if (!branchOpen) return;
     setQuery("");
+    setActiveIndex(-1);
     setErrorMsg("");
     updatePopoverPosition();
     void loadBranchList();
@@ -5142,6 +5327,35 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
   const filteredBranches = (branches ?? []).filter(
     (b) => !q || b.name.toLowerCase().includes(q) || b.checkedOutPath && b.checkedOutPath.toLowerCase().includes(q)
   );
+  const branchOptionId = (optionIndex) => `dsh-pui-git-branch-option-${optionIndex}`;
+  const isBranchDisabled = (item) => Boolean(item.checkedOutPath) || Boolean(switching) || Boolean(git.operation && !item.current);
+  const selectableIndexes = filteredBranches.map((item, optionIndex) => isBranchDisabled(item) ? -1 : optionIndex).filter((optionIndex) => optionIndex >= 0);
+  const moveBranchActive = (delta) => {
+    if (!selectableIndexes.length) {
+      setActiveIndex(-1);
+      return;
+    }
+    const currentPosition = selectableIndexes.indexOf(activeIndex);
+    const nextPosition = currentPosition < 0 ? delta > 0 ? 0 : selectableIndexes.length - 1 : (currentPosition + delta + selectableIndexes.length) % selectableIndexes.length;
+    const nextIndex = selectableIndexes[nextPosition];
+    setActiveIndex(nextIndex);
+    const option = document.getElementById(branchOptionId(nextIndex));
+    option?.scrollIntoView?.({ block: "nearest" });
+  };
+  const onBranchSearchKeyDown = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      moveBranchActive(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (event.key === "Enter" && activeIndex >= 0) {
+      const activeBranch = filteredBranches[activeIndex];
+      if (activeBranch && !isBranchDisabled(activeBranch)) {
+        event.preventDefault();
+        void handleSelectBranch(activeBranch);
+      }
+    }
+  };
   const popoverNode = branchOpen && typeof document !== "undefined" && document.body ? renderPortal(
     /* @__PURE__ */ import_react3.default.createElement(
       "div",
@@ -5152,10 +5366,10 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
         "aria-label": store.t("git.switchBranch"),
         "data-testid": "dsh-pui-composer-git-popover",
         "data-dsh-pui-git-popover": "true",
+        "data-placement": popoverCoords.openAbove ? "top" : "bottom",
         style: {
           left: `${popoverCoords.left}px`,
-          top: `${popoverCoords.top}px`,
-          transform: "translateY(-100%)"
+          top: `${popoverCoords.top}px`
         }
       },
       /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-search" }, /* @__PURE__ */ import_react3.default.createElement(SearchIcon, null), /* @__PURE__ */ import_react3.default.createElement(
@@ -5167,8 +5381,32 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
           "data-testid": "dsh-pui-composer-git-search",
           placeholder: store.t("git.searchBranches"),
           "aria-label": store.t("git.searchBranches"),
-          onChange: (e) => setQuery(e.target.value)
+          "aria-activedescendant": activeIndex >= 0 && filteredBranches[activeIndex] ? branchOptionId(activeIndex) : void 0,
+          onChange: (e) => {
+            setQuery(e.target.value);
+            setActiveIndex(-1);
+          },
+          onKeyDown: onBranchSearchKeyDown
         }
+      )),
+      /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-meta" }, /* @__PURE__ */ import_react3.default.createElement("span", { className: "dsh-pui-git-pop-count", "data-testid": "dsh-pui-composer-git-count" }, store.t("git.branchCount", {
+        count: filteredBranches.length,
+        total: (branches ?? []).length
+      })), git.dirty ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "dsh-pui-git-dirty-summary", "data-testid": "dsh-pui-composer-git-dirty-summary" }, store.t("git.dirtySummary")) : null, /* @__PURE__ */ import_react3.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "dsh-pui-git-refresh",
+          "data-testid": "dsh-pui-composer-git-refresh",
+          disabled: loadingBranches,
+          "aria-label": store.t("git.refreshBranches"),
+          title: store.t("git.refreshBranches"),
+          onClick: () => {
+            void loadBranchList();
+            void refreshContext(true);
+          }
+        },
+        /* @__PURE__ */ import_react3.default.createElement(RefreshIcon, null)
       )),
       /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-body", role: "listbox", "aria-label": store.t("git.switchBranch") }, git.repoName ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-repo" }, /* @__PURE__ */ import_react3.default.createElement(FolderIcon, null), /* @__PURE__ */ import_react3.default.createElement("span", { title: git.gitRootPath || git.path }, git.repoName)) : null, git.operation ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-notice" }, store.t("git.operationActive", { op: git.operation })) : null, errorMsg ? /* @__PURE__ */ import_react3.default.createElement(
         "div",
@@ -5179,21 +5417,26 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
           "data-testid": "dsh-pui-composer-git-error"
         },
         errorMsg
-      ) : null, loadingBranches && branches === null ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-empty" }, store.t("git.branchesLoading")) : null, !loadingBranches && branches !== null && filteredBranches.length === 0 ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-empty" }, store.t("git.noBranches")) : null, filteredBranches.map((item) => {
+      ) : null, loadingBranches && branches === null ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-empty" }, store.t("git.branchesLoading")) : null, !loadingBranches && branches !== null && filteredBranches.length === 0 ? /* @__PURE__ */ import_react3.default.createElement("div", { className: "dsh-pui-git-pop-empty" }, store.t("git.noBranches")) : null, filteredBranches.map((item, optionIndex) => {
         const occupied = Boolean(item.checkedOutPath);
         const busy = switching === item.name;
-        const disabled = occupied || Boolean(switching) || Boolean(git.operation && !item.current);
+        const disabled = isBranchDisabled(item);
         return /* @__PURE__ */ import_react3.default.createElement(
           "button",
           {
             key: item.name,
+            id: branchOptionId(optionIndex),
             type: "button",
             role: "option",
             "aria-selected": item.current ? "true" : "false",
             disabled,
             className: "dsh-pui-git-branch-row",
             "data-current": item.current ? "true" : "false",
+            "data-active": optionIndex === activeIndex ? "true" : "false",
             "data-testid": `dsh-pui-composer-git-branch-${item.name}`,
+            onMouseEnter: () => {
+              if (!disabled) setActiveIndex(optionIndex);
+            },
             onClick: () => void handleSelectBranch(item)
           },
           /* @__PURE__ */ import_react3.default.createElement(BranchIcon, null),
@@ -5255,14 +5498,14 @@ function ComposerGitBarView({ store, bridge, fetchImpl = fetch }) {
     /* @__PURE__ */ import_react3.default.createElement(ChevronDownIcon, null)
   ) : null, !branchOpen && errorMsg ? /* @__PURE__ */ import_react3.default.createElement("span", { className: "dsh-pui-git-tag", "data-tone": "error", role: "status", title: errorMsg }, errorMsg) : null, popoverNode);
 }
-var selectSelf2 = (snapshot) => snapshot;
+var selectSelf = (snapshot) => snapshot;
 function createComposerDockProbeComponent({
   bridge
 }) {
   return function ComposerDockProbeComponent(props) {
-    const sessionsSnap = props.useSessions?.(selectSelf2);
-    const workspacesSnap = props.useWorkspaces?.(selectSelf2);
-    const statusesMap = props.useSessionStatus?.(selectSelf2);
+    const sessionsSnap = props.useSessions?.(selectSelf);
+    const workspacesSnap = props.useWorkspaces?.(selectSelf);
+    const statusesMap = props.useSessionStatus?.(selectSelf);
     (0, import_react3.useEffect)(() => {
       if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
     }, [sessionsSnap]);
@@ -5283,7 +5526,18 @@ function createComposerGitBarEnhancer({
   let disposed = false;
   let mountContainer = null;
   let reactRoot = null;
-  let observer = null;
+  let unsubscribeObserver = null;
+  let syncScheduled = false;
+  function scheduleSync() {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
   function unmountPortal() {
     if (reactRoot) {
       try {
@@ -5336,17 +5590,13 @@ function createComposerGitBarEnhancer({
   }
   const unsubStore = store.subscribe(sync);
   const unsubBridge = bridge.subscribe(sync);
-  const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target;
-        return !target?.hasAttribute?.(MOUNT_ATTR) && !target?.closest?.(`[${MOUNT_ATTR}="true"]`) && !target?.hasAttribute?.("data-dsh-pui-git-popover");
-      });
-      if (relevant) sync();
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target;
+      return !target?.hasAttribute?.(MOUNT_ATTR) && !target?.closest?.(`[${MOUNT_ATTR}="true"]`) && !target?.hasAttribute?.("data-dsh-pui-git-popover");
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
   sync();
   return {
     sync,
@@ -5355,8 +5605,8 @@ function createComposerGitBarEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       unmountPortal();
       if (doc) {
         for (const stale of doc.querySelectorAll(`[${MOUNT_ATTR}="true"]`)) {
@@ -5809,6 +6059,20 @@ var MOUNT_ATTR2 = "data-dsh-pui-running-group-mount";
 var MIN_LIST_HEIGHT = 88;
 var DEFAULT_LIST_HEIGHT = 212;
 var RAIL_MIN_WIDTH = 120;
+var EMPTY_RUNNING_GROUP_VIEW = {
+  items: [],
+  activeCount: 0,
+  hasRunning: false,
+  hasUnread: false,
+  hasRead: false
+};
+function formatRelativeTime(t, updatedAtMs) {
+  const elapsed = Math.max(0, Date.now() - updatedAtMs);
+  if (elapsed < 6e4) return t("monitor.time.justNow");
+  if (elapsed < 36e5) return t("monitor.time.minutesAgo", { count: Math.floor(elapsed / 6e4) });
+  if (elapsed < 864e5) return t("monitor.time.hoursAgo", { count: Math.floor(elapsed / 36e5) });
+  return t("monitor.time.daysAgo", { count: Math.floor(elapsed / 864e5) });
+}
 function getMaxListHeight() {
   const vh = typeof window !== "undefined" && Number.isFinite(window.innerHeight) ? window.innerHeight : 800;
   return Math.max(240, Math.round(vh * 0.45));
@@ -5893,8 +6157,10 @@ function RunningGroupPanel({ store, bridge, machine }) {
   const [isResizing, setIsResizing] = (0, import_react5.useState)(false);
   const [hoverCard, setHoverCard] = (0, import_react5.useState)(null);
   const [revision, setRevision] = (0, import_react5.useState)(0);
+  const [view, setView] = (0, import_react5.useState)(EMPTY_RUNNING_GROUP_VIEW);
   const hoverTimerRef = (0, import_react5.useRef)(0);
   const resizeCleanupRef = (0, import_react5.useRef)(null);
+  const previousMainSessionRef = (0, import_react5.useRef)(bridgeSnap.mainSessionId);
   const bumpRevision = (0, import_react5.useCallback)(() => setRevision((r) => r + 1), []);
   (0, import_react5.useEffect)(() => {
     const win = typeof window !== "undefined" ? window : void 0;
@@ -5975,7 +6241,6 @@ function RunningGroupPanel({ store, bridge, machine }) {
     },
     [listMaxHeight]
   );
-  void revision;
   const { settings, sidebarBeamPreview } = storeSnap;
   const opts = {
     enabled: settings.enabled,
@@ -5983,11 +6248,28 @@ function RunningGroupPanel({ store, bridge, machine }) {
     sidebarRunningGroupKeepUnread: settings.sidebarRunningGroupKeepUnread,
     sidebarRunningGroupKeepRead: settings.sidebarRunningGroupKeepRead
   };
+  const focused = typeof document !== "undefined" ? document.hasFocus?.() !== false : true;
+  (0, import_react5.useEffect)(() => {
+    if (previousMainSessionRef.current !== bridgeSnap.mainSessionId) {
+      previousMainSessionRef.current = bridgeSnap.mainSessionId;
+      if (bridgeSnap.mainSessionId) {
+        machine.noteViewedFinished(bridgeSnap.mainSessionId, bridgeSnap, opts);
+      }
+    }
+    setView(machine.computeVisible(bridgeSnap, opts, focused));
+  }, [
+    machine,
+    bridgeSnap,
+    settings.enabled,
+    settings.sidebarRunningGroup,
+    settings.sidebarRunningGroupKeepUnread,
+    settings.sidebarRunningGroupKeepRead,
+    focused,
+    revision
+  ]);
   if (!opts.enabled || !opts.sidebarRunningGroup) {
     return null;
   }
-  const focused = typeof document !== "undefined" ? document.hasFocus?.() !== false : true;
-  const view = machine.computeVisible(bridgeSnap, opts, focused);
   const items = [...view.items];
   if (items.length === 0 && sidebarBeamPreview) {
     items.push({
@@ -6016,7 +6298,11 @@ function RunningGroupPanel({ store, bridge, machine }) {
     if (!rect) return;
     const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
     const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-    const left = Math.min(Math.max(8, rect.right + 8), Math.max(8, vw - 272));
+    let left = rect.right + 8;
+    if (left + 260 > vw - 8) {
+      left = Math.max(8, rect.left - 260 - 8);
+    }
+    left = Math.min(Math.max(8, left), Math.max(8, vw - 272));
     const top = Math.min(Math.max(8, rect.top), Math.max(8, vh - 120));
     hoverTimerRef.current = setTimeout(() => {
       hoverTimerRef.current = 0;
@@ -6055,7 +6341,7 @@ function RunningGroupPanel({ store, bridge, machine }) {
       },
       /* @__PURE__ */ import_react5.default.createElement("div", { className: "dsh-pui-run-hc-title" }, hoverCard.item.title),
       hoverCard.item.workspacePath ? /* @__PURE__ */ import_react5.default.createElement("div", { className: "dsh-pui-run-hc-path" }, hoverCard.item.workspacePath) : null,
-      /* @__PURE__ */ import_react5.default.createElement("div", { className: "dsh-pui-run-hc-meta" }, /* @__PURE__ */ import_react5.default.createElement("span", null, hoverCard.item.workspaceName ?? ""), /* @__PURE__ */ import_react5.default.createElement("span", null, hoverCard.item.status === "waiting" ? store.t("monitor.waiting") : hoverCard.item.activeSubagents > 0 ? store.t("monitor.subtasks", { count: hoverCard.item.activeSubagents }) : hoverCard.item.status))
+      /* @__PURE__ */ import_react5.default.createElement("div", { className: "dsh-pui-run-hc-meta" }, /* @__PURE__ */ import_react5.default.createElement("span", null, hoverCard.item.workspaceName ?? ""), /* @__PURE__ */ import_react5.default.createElement("span", null, hoverCard.item.preview ? store.t("monitor.preview") : hoverCard.item.status === "waiting" ? store.t("monitor.status.waiting") : hoverCard.item.activeSubagents > 0 ? store.t("monitor.subtasks", { count: hoverCard.item.activeSubagents }) : hoverCard.item.status === "unread" ? store.t("monitor.status.unread") : hoverCard.item.status === "read" ? store.t("monitor.status.read") : store.t("monitor.status.running"), " · ", formatRelativeTime(store.t, hoverCard.item.updatedAtMs)))
     ),
     document.body
   ) : null;
@@ -6090,6 +6376,7 @@ function RunningGroupPanel({ store, bridge, machine }) {
         type: "button",
         className: "dsh-pui-run-toggle",
         "aria-expanded": !collapsed,
+        "aria-controls": "dsh-pui-running-list",
         "data-testid": "dsh-pui-running-toggle",
         onClick: () => setCollapsed((c) => !c)
       },
@@ -6111,20 +6398,23 @@ function RunningGroupPanel({ store, bridge, machine }) {
       },
       store.t("monitor.clearRead")
     ) : null),
-    !collapsed ? /* @__PURE__ */ import_react5.default.createElement(
+    /* @__PURE__ */ import_react5.default.createElement(
       "div",
       {
+        id: "dsh-pui-running-list",
         className: "dsh-pui-run-list",
         role: "list",
         "data-testid": "dsh-pui-running-list",
-        style: { maxHeight: `${listMaxHeight}px` },
+        "data-collapsed": collapsed ? "true" : "false",
+        "aria-hidden": collapsed || void 0,
+        style: { maxHeight: collapsed ? "0px" : `${listMaxHeight}px` },
         onScroll: () => hideHover(false)
       },
       items.map((item) => {
         const rowButton = /* @__PURE__ */ import_react5.default.createElement(
           "button",
           {
-            key: item.preview ? void 0 : item.id,
+            key: item.id,
             type: "button",
             role: "listitem",
             className: "dsh-pui-run-item",
@@ -6170,7 +6460,7 @@ function RunningGroupPanel({ store, bridge, machine }) {
         }
         return rowButton;
       })
-    ) : null,
+    ),
     !collapsed ? /* @__PURE__ */ import_react5.default.createElement(
       "div",
       {
@@ -6182,6 +6472,7 @@ function RunningGroupPanel({ store, bridge, machine }) {
         "aria-valuemin": MIN_LIST_HEIGHT,
         "aria-valuemax": getMaxListHeight(),
         "aria-valuenow": listMaxHeight,
+        "aria-valuetext": store.t("monitor.resizeValue", { height: listMaxHeight }),
         title: store.t("monitor.resizeTip"),
         "data-testid": "dsh-pui-running-resize",
         "data-resizing": isResizing ? "true" : void 0,
@@ -6216,9 +6507,20 @@ function createRunningGroupEnhancer({
   let disposed = false;
   let mountContainer = null;
   let reactRoot = null;
-  let observer = null;
+  let unsubscribeObserver = null;
+  let syncScheduled = false;
   let resizeObserver = null;
   let observedParent = null;
+  function scheduleSync() {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
   function unmountPortal() {
     if (reactRoot) {
       try {
@@ -6291,17 +6593,14 @@ function createRunningGroupEnhancer({
       );
     }
   }
-  const unsubStore = store.subscribe(sync);
-  if (typeof MutationObserver === "function" && doc?.body) {
-    observer = new MutationObserver((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target;
-        return !target?.hasAttribute?.(MOUNT_ATTR2) && !target?.closest?.(`[${MOUNT_ATTR2}="true"]`);
-      });
-      if (relevant) sync();
+  const unsubStore = store.subscribe(scheduleSync);
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target;
+      return !target?.hasAttribute?.(MOUNT_ATTR2) && !target?.closest?.(`[${MOUNT_ATTR2}="true"]`);
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
   sync();
   return {
     sync,
@@ -6309,8 +6608,8 @@ function createRunningGroupEnhancer({
       if (disposed) return;
       disposed = true;
       unsubStore();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       machine.clearAll();
       unmountPortal();
       if (doc) {
@@ -6366,6 +6665,56 @@ var import_react9 = __toESM(require("react"), 1);
 
 // src/client/components/EffortSliderSettings.tsx
 var import_react8 = __toESM(require("react"), 1);
+
+// src/client/effort/math.ts
+function clamp012(value) {
+  if (!(value > 0)) return 0;
+  return value > 1 ? 1 : value;
+}
+function wheelStep2(event, gesture, now) {
+  const dy = event.deltaY;
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !dy || !Number.isFinite(dy) || Math.abs(event.deltaX || 0) >= Math.abs(dy)) {
+    return 0;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  if (gesture.last === void 0 || now - gesture.last > 160) {
+    gesture.smooth = false;
+    gesture.sum = 0;
+    gesture.used = false;
+  }
+  gesture.last = now;
+  const distance = Math.abs(dy);
+  if (event.deltaMode || !gesture.smooth && distance >= 40 && distance % 10 === 0) {
+    return dy < 0 ? 1 : -1;
+  }
+  gesture.smooth = true;
+  if (gesture.used) return 0;
+  gesture.sum = (gesture.sum ?? 0) + dy;
+  if (Math.abs(gesture.sum) < 10) return 0;
+  gesture.used = true;
+  return gesture.sum < 0 ? 1 : -1;
+}
+function indexFromPct2(pct, count) {
+  if (count <= 1) return 0;
+  return Math.max(0, Math.min(count - 1, Math.round(clamp012(pct) * (count - 1))));
+}
+function pctFromIndex2(index, count) {
+  if (count <= 0) return 0;
+  if (count === 1) return 1;
+  const safe = Math.max(0, Math.min(count - 1, index));
+  return safe / (count - 1);
+}
+var DETENT_THIRD2 = 1 / 3;
+function detentTargetIndex2(pos, cur, count, third) {
+  if (count <= 1) return 0;
+  const th = typeof third === "number" && third > 0 && third < 0.5 ? third : 1 / 3;
+  const lo = Math.max(0, Math.min(count - 1, typeof cur === "number" ? cur : 0));
+  const p = Math.max(0, Math.min(count - 1, pos));
+  if (p >= lo + th) return Math.min(count - 1, Math.max(lo + 1, Math.round(p)));
+  if (p <= lo - (1 - th)) return Math.max(0, Math.min(lo - 1, Math.round(p)));
+  return lo;
+}
 
 // src/client/ui/Primitives.tsx
 var import_react7 = __toESM(require("react"), 1);
@@ -6740,9 +7089,10 @@ function BeamStagePreview({
   style,
   speedPercent,
   sampleText,
-  badgeText
+  badgeText,
+  state = "active"
 }) {
-  const stops = getPaletteCssStops(palette);
+  const stops = state === "waiting" ? ["#D97706", "#F59E0B", "#FCD34D", "#FCD34D", "#F59E0B", "#D97706"] : getPaletteCssStops(palette);
   const speedScale = Math.max(0.25, Math.min(2, speedPercent / 100));
   const styleVars = {
     "--dsh-pui-sb-speed": String(speedScale)
@@ -6756,12 +7106,39 @@ function BeamStagePreview({
       className: "dsh-pui-beam-sample",
       "data-style": style,
       "data-palette": palette,
+      "data-state": state,
       style: styleVars
     },
     /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-layer", "aria-hidden": "true" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-glow" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-fade" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-slide" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-plume" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p1" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p2" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p3" }))))), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-border" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-fade" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-slide" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-edge" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p1" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p2" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-p3" })))))),
     /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-sample-label" }, sampleText),
     /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-stage-sample-tag" }, badgeText)
   ));
+}
+function ComposerStagePreview({
+  palette,
+  speedPercent,
+  thicknessPercent
+}) {
+  const stops = getPaletteCssStops(palette);
+  const speedScale = Math.max(0.25, Math.min(2, speedPercent / 100));
+  const thicknessScale = Math.max(0.25, Math.min(2, thicknessPercent / 100));
+  const styleVars = {
+    "--dsh-pui-cwp-speed": String(speedScale),
+    "--dsh-pui-cwp-thickness": String(thicknessScale)
+  };
+  stops.forEach((stop, idx) => {
+    styleVars[`--dsh-pui-stop-${idx}`] = stop;
+  });
+  return /* @__PURE__ */ import_react7.default.createElement(
+    "div",
+    {
+      className: "dsh-pui-composer-stage",
+      "data-palette": palette,
+      style: styleVars,
+      "aria-hidden": "true"
+    },
+    /* @__PURE__ */ import_react7.default.createElement("div", { className: "dsh-pui-composer-stage-inner" }, /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-composer-stage-line" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-composer-stage-line dsh-pui-composer-stage-line-short" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-composer-stage-send" }), /* @__PURE__ */ import_react7.default.createElement("span", { className: "dsh-pui-composer-stage-beam" }))
+  );
 }
 
 // src/client/components/EffortSliderSettings.tsx
@@ -6826,12 +7203,64 @@ function EffortSliderDemo({
   const [rawIndex, setRawIndex] = (0, import_react8.useState)(1);
   const index = Math.min(rawIndex, levelDefs.length - 1);
   const count = levelDefs.length;
-  const pct = effortApi.pctFromIndex(index, count);
+  const trackRef = (0, import_react8.useRef)(null);
+  const draggingRef = (0, import_react8.useRef)(false);
+  const wheelGestureRef = (0, import_react8.useRef)({});
+  (0, import_react8.useEffect)(() => {
+    setRawIndex((prev) => Math.min(prev, Math.max(0, count - 1)));
+  }, [count]);
+  const indexAtClientX = (clientX) => {
+    const track = trackRef.current;
+    if (!track || count < 2) return index;
+    const rect = track.getBoundingClientRect();
+    const usable = rect.width - 16;
+    if (usable <= 0) return index;
+    const pct2 = clamp012((clientX - rect.left - 8) / usable);
+    const pos = pct2 * Math.max(1, count - 1);
+    if (settings.effortMotion === "fast") {
+      return detentTargetIndex2(pos, index, count, DETENT_THIRD2);
+    }
+    return indexFromPct2(pct2, count);
+  };
+  const onDemoPointerDown = (event) => {
+    if (event.button !== 0 || count < 2) return;
+    draggingRef.current = true;
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+    }
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+  const onDemoPointerMove = (event) => {
+    if (!draggingRef.current) return;
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+  const endDemoDrag = (event) => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+    } catch {
+    }
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+  (0, import_react8.useEffect)(() => {
+    const track = trackRef.current;
+    if (!track || !settings.effortWheelTrack || count < 2) return;
+    const onWheel = (event) => {
+      const step = wheelStep2(event, wheelGestureRef.current, Date.now());
+      if (!step) return;
+      setRawIndex((prev) => Math.max(0, Math.min(count - 1, Math.min(prev, count - 1) + step)));
+    };
+    track.addEventListener("wheel", onWheel, { passive: false });
+    return () => track.removeEventListener("wheel", onWheel);
+  }, [settings.effortWheelTrack, count]);
+  const pct = pctFromIndex2(index, count);
   const palette = previewPalette(settings);
   const energy = effortApi.energyFor(pct);
   const fillEdge = effortApi.knobOffsetOf(pct);
-  const anchor = count > 1 ? effortApi.pctFromIndex(1, count) : 0;
-  const progress = anchor < 1 ? effortApi.clamp01((pct - anchor) / (1 - anchor)) : pct;
+  const anchor = count > 1 ? pctFromIndex2(1, count) : 0;
+  const progress = anchor < 1 ? clamp012((pct - anchor) / (1 - anchor)) : pct;
   const glow = 0.45 + 0.55 * progress;
   const rate = Math.max(0.55, effortApi.speedFor(pct));
   const motion = settings.effortMotion === "smooth" ? "smooth" : settings.effortMotion === "quick" ? "concise" : "full";
@@ -6884,7 +7313,7 @@ function EffortSliderDemo({
   const twinkleAttr = settings.effortEffectTwinkle ? "1" : "0";
   const starNodes = effortApi.PARTICLES.map((particle, i) => {
     const duration = effortApi.starDurationFor(i);
-    const visibility = effortApi.clamp01((progress - i / effortApi.PARTICLES.length) / 0.22);
+    const visibility = clamp012((progress - i / effortApi.PARTICLES.length) / 0.22);
     const brightness = effortApi.starBrightnessFor(i);
     const b = (brightness * glow).toFixed(3);
     return /* @__PURE__ */ import_react8.default.createElement(
@@ -6970,12 +7399,19 @@ function EffortSliderDemo({
         {
           className: "dsh-pui-ces-track",
           "data-dsh-pui-ces-part": "track",
+          ref: trackRef,
           role: "slider",
           "aria-label": t("effort.preview.aria"),
           "aria-valuemin": 0,
           "aria-valuemax": Math.max(0, count - 1),
           "aria-valuenow": index,
-          "aria-valuetext": levelDefs[index]?.name
+          "aria-valuetext": levelDefs[index]?.name,
+          tabIndex: 0,
+          "data-testid": "dsh-pui-effort-demo-track",
+          onPointerDown: onDemoPointerDown,
+          onPointerMove: onDemoPointerMove,
+          onPointerUp: endDemoDrag,
+          onPointerCancel: endDemoDrag
         },
         /* @__PURE__ */ import_react8.default.createElement("div", { className: "dsh-pui-ces-visuals", "data-dsh-pui-ces-part": "visuals", style: visualsStyle }, /* @__PURE__ */ import_react8.default.createElement(
           "div",
@@ -7018,7 +7454,7 @@ function EffortSliderDemo({
             className: "dsh-pui-ces-tick",
             "data-dsh-pui-ces-part": "tick",
             "data-on": tickIndex <= index ? "1" : "0",
-            style: { left: effortApi.knobOffsetOf(effortApi.pctFromIndex(tickIndex, count)) }
+            style: { left: effortApi.knobOffsetOf(pctFromIndex2(tickIndex, count)) }
           }
         )),
         /* @__PURE__ */ import_react8.default.createElement(
@@ -7203,7 +7639,7 @@ function EffortSliderSettings({ store }) {
         title: t("effort.startColor.title"),
         description: t("effort.startColor.desc"),
         testId: "dsh-pui-effort-row-startColor",
-        control: /* @__PURE__ */ import_react8.default.createElement(
+        control: /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-color-wrap" }, /* @__PURE__ */ import_react8.default.createElement(
           "input",
           {
             className: "dsh-pui-effort-color",
@@ -7213,7 +7649,7 @@ function EffortSliderSettings({ store }) {
             value: settings.effortStartColor,
             onChange: (event) => updateColor("effortStartColor", event.target.value)
           }
-        )
+        ), /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-hex" }, settings.effortStartColor))
       }
     ), /* @__PURE__ */ import_react8.default.createElement(
       SettingRow,
@@ -7221,7 +7657,7 @@ function EffortSliderSettings({ store }) {
         title: t("effort.midColor.title"),
         description: t("effort.midColor.desc"),
         testId: "dsh-pui-effort-row-midColor",
-        control: /* @__PURE__ */ import_react8.default.createElement(
+        control: /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-color-wrap" }, /* @__PURE__ */ import_react8.default.createElement(
           "input",
           {
             className: "dsh-pui-effort-color",
@@ -7231,7 +7667,7 @@ function EffortSliderSettings({ store }) {
             value: settings.effortMidColor,
             onChange: (event) => updateColor("effortMidColor", event.target.value)
           }
-        )
+        ), /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-hex" }, settings.effortMidColor))
       }
     ), /* @__PURE__ */ import_react8.default.createElement(
       SettingRow,
@@ -7239,7 +7675,7 @@ function EffortSliderSettings({ store }) {
         title: t("effort.endColor.title"),
         description: t("effort.endColor.desc"),
         testId: "dsh-pui-effort-row-endColor",
-        control: /* @__PURE__ */ import_react8.default.createElement(
+        control: /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-color-wrap" }, /* @__PURE__ */ import_react8.default.createElement(
           "input",
           {
             className: "dsh-pui-effort-color",
@@ -7249,7 +7685,7 @@ function EffortSliderSettings({ store }) {
             value: settings.effortEndColor,
             onChange: (event) => updateColor("effortEndColor", event.target.value)
           }
-        )
+        ), /* @__PURE__ */ import_react8.default.createElement("span", { className: "dsh-pui-effort-hex" }, settings.effortEndColor))
       }
     ), /* @__PURE__ */ import_react8.default.createElement(
       SettingRow,
@@ -7268,7 +7704,7 @@ function EffortSliderSettings({ store }) {
           }
         )
       }
-    ), /* @__PURE__ */ import_react8.default.createElement(
+    ), settings.effortParticleShape === "glyph" ? /* @__PURE__ */ import_react8.default.createElement(
       SettingRow,
       {
         title: t("effort.particleGlyph.title"),
@@ -7283,7 +7719,6 @@ function EffortSliderSettings({ store }) {
             "aria-label": t("effort.particleGlyph.title"),
             "data-testid": "dsh-pui-effort-particleGlyph",
             value: glyphDraft,
-            disabled: settings.effortParticleShape !== "glyph",
             onChange: (event) => {
               const next = event.target.value;
               setGlyphDraft(next);
@@ -7299,7 +7734,7 @@ function EffortSliderSettings({ store }) {
           }
         )
       }
-    ), /* @__PURE__ */ import_react8.default.createElement("div", { className: "dsh-pui-effort-actions" }, /* @__PURE__ */ import_react8.default.createElement(
+    ) : null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "dsh-pui-effort-actions" }, /* @__PURE__ */ import_react8.default.createElement(
       Button,
       {
         variant: "ghost",
@@ -7392,6 +7827,7 @@ function SettingsSection({
   const snapshot = (0, import_react9.useSyncExternalStore)(store.subscribe, store.getSnapshot, store.getSnapshot);
   const { settings, error, beamPreview, sidebarBeamPreview, version, schemaVersion, checkingUpdate, updateCheck } = snapshot;
   const [copiedUpgrade, setCopiedUpgrade] = (0, import_react9.useState)(false);
+  const [copiedTarball, setCopiedTarball] = (0, import_react9.useState)(false);
   const t = store.t;
   (0, import_react9.useEffect)(() => {
     return () => {
@@ -7403,6 +7839,11 @@ function SettingsSection({
     const timer = window.setTimeout(() => setCopiedUpgrade(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copiedUpgrade]);
+  (0, import_react9.useEffect)(() => {
+    if (!copiedTarball) return;
+    const timer = window.setTimeout(() => setCopiedTarball(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedTarball]);
   const composerPaletteItems = COMPOSER_BEAM_PALETTES.map((key) => ({
     value: key,
     label: t(`palette.${key}`),
@@ -7432,7 +7873,25 @@ function SettingsSection({
     { value: "pulse-inner", label: t("effects.sidebarStyle.pulseInner") },
     { value: "pulse-outside", label: t("effects.sidebarStyle.pulseOutside") }
   ];
-  return /* @__PURE__ */ import_react9.default.createElement(SettingsPage, null, /* @__PURE__ */ import_react9.default.createElement("h2", { className: "dsh-pui-page-title" }, t("page.title")), error ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-alert", role: "alert" }, error) : null, /* @__PURE__ */ import_react9.default.createElement(SectionGroup, { title: t("base.group") }, /* @__PURE__ */ import_react9.default.createElement(
+  return /* @__PURE__ */ import_react9.default.createElement(SettingsPage, null, /* @__PURE__ */ import_react9.default.createElement("h2", { className: "dsh-pui-page-title" }, t("page.title")), error ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-alert dsh-pui-alert-with-actions", role: "alert" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "dsh-pui-alert-text" }, error), /* @__PURE__ */ import_react9.default.createElement("span", { className: "dsh-pui-alert-actions" }, /* @__PURE__ */ import_react9.default.createElement(
+    Button,
+    {
+      variant: "ghost",
+      size: "sm",
+      testId: "dsh-pui-btn-retry-sync",
+      onClick: () => void store.retrySync()
+    },
+    t("common.retry")
+  ), /* @__PURE__ */ import_react9.default.createElement(
+    Button,
+    {
+      variant: "ghost",
+      size: "sm",
+      testId: "dsh-pui-btn-dismiss-error",
+      onClick: () => store.dismissError()
+    },
+    t("common.dismiss")
+  ))) : null, /* @__PURE__ */ import_react9.default.createElement(SectionGroup, { title: t("base.group") }, /* @__PURE__ */ import_react9.default.createElement(
     SettingRow,
     {
       title: t("base.enabled.title"),
@@ -7523,7 +7982,14 @@ function SettingsSection({
           testId: "dsh-pui-slider-composerWorkingBeamThickness",
           onChange: (composerWorkingBeamThickness) => void store.update({ composerWorkingBeamThickness })
         }
-      )), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subrow dsh-pui-subrow-divided" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-submeta" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subtitle" }, t("effects.preview.title")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subdesc" }, beamPreview ? t("effects.composerPreview.activeDesc") : t("effects.composerPreview.idleDesc"))), /* @__PURE__ */ import_react9.default.createElement(
+      )), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subrow dsh-pui-subrow-divided" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-submeta" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subtitle" }, t("effects.composerStage.title")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subdesc" }, t("effects.composerStage.desc")))), /* @__PURE__ */ import_react9.default.createElement(
+        ComposerStagePreview,
+        {
+          palette: settings.composerWorkingBeamPalette,
+          speedPercent: settings.composerWorkingBeamSpeed,
+          thicknessPercent: settings.composerWorkingBeamThickness
+        }
+      ), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subrow dsh-pui-subrow-divided" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-submeta" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subtitle" }, t("effects.preview.title")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subdesc" }, beamPreview ? t("effects.composerPreview.activeDesc") : t("effects.composerPreview.idleDesc"))), /* @__PURE__ */ import_react9.default.createElement(
         Button,
         {
           variant: beamPreview ? "primary" : "outline",
@@ -7578,7 +8044,7 @@ function SettingsSection({
           testId: "dsh-pui-slider-sidebarRunningBeamSpeed",
           onChange: (sidebarRunningBeamSpeed) => void store.update({ sidebarRunningBeamSpeed })
         }
-      )), /* @__PURE__ */ import_react9.default.createElement(
+      )), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-stage-pair" }, /* @__PURE__ */ import_react9.default.createElement(
         BeamStagePreview,
         {
           palette: effectiveSidebarPalette,
@@ -7587,7 +8053,17 @@ function SettingsSection({
           sampleText: t("effects.sidebarStage.sample"),
           badgeText: t("effects.sidebarStage.badge")
         }
-      ), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subrow dsh-pui-subrow-divided" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-submeta" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subtitle" }, t("effects.preview.title")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subdesc" }, sidebarBeamPreview ? t("effects.sidebarPreview.activeDesc") : t("effects.sidebarPreview.idleDesc"))), /* @__PURE__ */ import_react9.default.createElement(
+      ), /* @__PURE__ */ import_react9.default.createElement(
+        BeamStagePreview,
+        {
+          palette: effectiveSidebarPalette,
+          style: settings.sidebarRunningBeamStyle,
+          speedPercent: settings.sidebarRunningBeamSpeed,
+          sampleText: t("effects.sidebarStage.waitingSample"),
+          badgeText: t("effects.sidebarStage.waitingBadge"),
+          state: "waiting"
+        }
+      )), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subrow dsh-pui-subrow-divided" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-submeta" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subtitle" }, t("effects.preview.title")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-subdesc" }, sidebarBeamPreview ? t("effects.sidebarPreview.activeDesc") : t("effects.sidebarPreview.idleDesc"))), /* @__PURE__ */ import_react9.default.createElement(
         Button,
         {
           variant: sidebarBeamPreview ? "primary" : "outline",
@@ -7816,7 +8292,7 @@ function SettingsSection({
         rel: "noopener noreferrer"
       },
       t("version.check.openRelease")
-    )), /* @__PURE__ */ import_react9.default.createElement("div", null, t("version.check.upgradeHint", { latest: updateCheck.latestVersion })), updateCheck.cliUpgradeCommand ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("code", { className: "dsh-pui-version-code" }, updateCheck.cliUpgradeCommand), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-version-status-row" }, /* @__PURE__ */ import_react9.default.createElement(
+    )), /* @__PURE__ */ import_react9.default.createElement("div", null, t("version.check.upgradeHint", { latest: updateCheck.latestVersion })), updateCheck.publishedAt ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-version-published", "data-testid": "dsh-pui-version-published" }, t("version.check.publishedAt", { date: updateCheck.publishedAt.slice(0, 10) })) : null, updateCheck.cliUpgradeCommand ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("code", { className: "dsh-pui-version-code" }, updateCheck.cliUpgradeCommand), /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-version-status-row" }, /* @__PURE__ */ import_react9.default.createElement(
       Button,
       {
         variant: "ghost",
@@ -7831,7 +8307,22 @@ function SettingsSection({
         }
       },
       copiedUpgrade ? t("version.check.copied") : t("version.check.copyCli")
-    ))) : null) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-version-status-row" }, /* @__PURE__ */ import_react9.default.createElement("span", null, t("version.check.error", {
+    ), updateCheck.tarballUrl ? /* @__PURE__ */ import_react9.default.createElement(
+      Button,
+      {
+        variant: "ghost",
+        size: "sm",
+        testId: "dsh-pui-btn-copy-tarball",
+        onClick: () => {
+          try {
+            void window.navigator?.clipboard?.writeText(updateCheck.tarballUrl ?? "");
+            setCopiedTarball(true);
+          } catch {
+          }
+        }
+      },
+      copiedTarball ? t("version.check.copied") : t("version.check.copyTarball")
+    ) : null)) : null) : /* @__PURE__ */ import_react9.default.createElement("div", { className: "dsh-pui-version-status-row" }, /* @__PURE__ */ import_react9.default.createElement("span", null, t("version.check.error", {
       detail: updateCheck.error ?? updateCheck.code
     })), /* @__PURE__ */ import_react9.default.createElement(
       "a",
@@ -8176,6 +8667,42 @@ html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] .ds
   opacity: 0.56;
 }
 
+/* Reference-parity double-layer outer bloom: before = 4px, after = 6px. */
+html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3) {
+  background: transparent;
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::before,
+html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dsh-pui-spot-bg);
+  pointer-events: none;
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::before {
+  filter: blur(4px);
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::after {
+  filter: blur(6px);
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] body[data-ds-dark-theme] [data-dsh-pui-sb-running='true'] .dsh-pui-sb-plume {
+  filter: blur(5px) saturate(1.45);
+  opacity: 0.7;
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] body[data-ds-dark-theme] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::before {
+  opacity: 0.88;
+}
+
+html[data-dsh-pui-sb-style='pulse-outside'] body[data-ds-dark-theme] [data-dsh-pui-sb-running='true'] :is(.dsh-pui-sb-p1, .dsh-pui-sb-p2, .dsh-pui-sb-p3)::after {
+  opacity: 0.72;
+}
+
 /* Hide only native running ongoing spinner while preserving warning/error/done dots */
 html[data-dsh-pui-sb-hide-spinner='true'] [data-dsh-pui-sb-running='true'][data-dsh-pui-sb-state='running'] [data-dsh-pui-native-spinner='true'] {
   display: none !important;
@@ -8291,11 +8818,22 @@ html[data-dsh-pui-sb-hide-spinner='true'] [data-dsh-pui-sb-running='true'][data-
   overflow-y: auto;
   overflow-x: hidden;
   padding: 1px 0;
+  transition: max-height 0.18s ease, opacity 0.18s ease, padding 0.18s ease;
+}
+
+.dsh-pui-run-list[data-collapsed='true'] {
+  max-height: 0 !important;
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 html[data-dsh-pui-sb-style='pulse-outside'] .dsh-pui-run-list {
   overflow-x: visible;
-  padding-inline: 2px;
+  padding: 5px 4px;
+  gap: 4px;
 }
 
 .dsh-pui-run-row {
@@ -8423,7 +8961,7 @@ body[data-ds-dark-theme] .dsh-pui-run-badge[data-tone='waiting'] {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: var(--dsw-alias-brand-primary, #4D6BFE);
+  background: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #4D6BFE));
   flex: none;
 }
 
@@ -8561,6 +9099,7 @@ html[data-dsh-pui-sb-hide-spinner='true'] .dsh-pui-run-item[data-dsh-pui-sb-runn
 [data-dsh-pui-title-prefix]::before {
   content: attr(data-dsh-pui-title-prefix);
   display: inline-block;
+  flex-shrink: 0;
   margin-right: 6px;
   font-size: 11px;
   line-height: 16px;
@@ -8568,6 +9107,14 @@ html[data-dsh-pui-sb-hide-spinner='true'] .dsh-pui-run-item[data-dsh-pui-sb-runn
   color: var(--dsw-alias-label-caption);
   vertical-align: baseline;
   pointer-events: none;
+}
+
+/* MarqueeText's default mask fades the first 12px — hide the date prefix.
+   Keep a right-edge fade only so the anchored prefix stays fully legible. */
+[data-dsh-pui-title-prefix][data-marquee] {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 12px), transparent 100%) !important;
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 12px), transparent 100%) !important;
+  animation: none !important;
 }
 
 /* --- Sidebar Project Limit --- */
@@ -8648,14 +9195,23 @@ html[data-dsh-pui-keep-outline='true'] [data-conversation-content] nav:has(> div
   transition: background 0.14s ease, color 0.14s ease;
 }
 
+.dsh-pui-pin-btn svg {
+  transform: rotate(35deg);
+  transition: transform 160ms ease;
+}
+
 .dsh-pui-pin-btn:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
 .dsh-pui-pin-btn[aria-pressed='true'] {
-  color: var(--dsw-alias-brand-primary, #4D6BFE);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4D6BFE) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #4D6BFE));
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #4D6BFE)) 12%, transparent);
+}
+
+.dsh-pui-pin-btn[aria-pressed='true'] svg {
+  transform: rotate(0deg);
 }
 
 .dsh-pui-pin-btn:focus-visible {
@@ -8680,10 +9236,28 @@ html[data-dsh-pui-keep-outline='true'] [data-conversation-content] nav:has(> div
   padding: 2px 4px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
   border-radius: 999px;
-  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1, transparent));
+  background: color-mix(in srgb, var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1, transparent)) 82%, transparent);
+  backdrop-filter: blur(10px) saturate(1.15);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
+}
+
+.dsh-pui-git-trigger:not(:first-child) {
+  position: relative;
+}
+
+.dsh-pui-git-trigger:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .dsh-pui-git-item,
@@ -8778,7 +9352,7 @@ body[data-ds-dark-theme] .dsh-pui-git-tag[data-tone='warn'] {
 .dsh-pui-git-pop {
   position: fixed;
   z-index: 9999;
-  width: 280px;
+  width: min(340px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: 320px;
   display: flex;
@@ -8910,9 +9484,72 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
   color: var(--dsw-alias-brand-primary, #4D6BFE);
 }
 
+.dsh-pui-git-pop-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dsh-pui-git-pop-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.dsh-pui-git-dirty-summary {
+  color: #B45309;
+  white-space: nowrap;
+}
+
+body[data-ds-dark-theme] .dsh-pui-git-dirty-summary {
+  color: #FCD34D;
+}
+
+.dsh-pui-git-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.dsh-pui-git-refresh:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-pui-git-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dsh-pui-git-refresh:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #4D6BFE);
+  outline-offset: -1px;
+}
+
+.dsh-pui-git-branch-row[data-active='true']:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
 .dsh-pui-effort-settings-note {
-  margin: 4px 16px 8px;
-  padding: 0 16px;
+  margin: 4px 0 8px;
+  padding: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 17px;
@@ -8941,7 +9578,7 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
 
 .dsh-pui-effort-settings .dsh-pui-subdrawer {
   gap: 8px;
-  padding: 6px 0 10px 8px;
+  padding: 6px 0 10px 0;
 }
 
 .dsh-pui-effort-settings .dsh-pui-subrow {
@@ -8964,7 +9601,7 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
 }
 
 .dsh-pui-effort-subtitle {
-  margin: 10px 16px 2px;
+  margin: 10px 0 2px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -8979,6 +9616,30 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
   border-radius: var(--dsw-radius-sm, 6px);
   background: transparent;
   cursor: pointer;
+}
+
+.dsh-pui-effort-color::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.dsh-pui-effort-color::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
+
+.dsh-pui-effort-color-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dsh-pui-effort-hex {
+  min-width: 56px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: lowercase;
 }
 
 .dsh-pui-effort-glyph {
@@ -9000,11 +9661,11 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
 .dsh-pui-effort-actions {
   display: flex;
   justify-content: flex-end;
-  padding: 2px 16px 8px;
+  padding: 2px 0 8px;
 }
 
 .dsh-pui-effort-preview {
-  margin: 14px 16px 16px;
+  margin: 14px 0 16px;
   padding: 14px 16px 16px;
   border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
   border-radius: var(--dsw-radius-md, 8px);
@@ -9083,8 +9744,11 @@ body[data-ds-dark-theme] .dsh-pui-git-pop-notice {
   .dsh-pui-sb-p1,
   .dsh-pui-sb-p2,
   .dsh-pui-sb-p3,
-  .dsh-pui-run-spinner-dot {
+  .dsh-pui-run-spinner-dot,
+  .dsh-pui-run-list,
+  .dsh-pui-run-chev {
     animation: none !important;
+    transition: none !important;
   }
 }
 `
@@ -9172,7 +9836,7 @@ function createLayoutOverridesEnhancer({
   let lastOpenState = false;
   let pendingRestoreSessionId = "";
   let followScheduled = false;
-  let observer = null;
+  let unsubscribeObserver = null;
   const appliedForSession = /* @__PURE__ */ new Set();
   function clearRootAttrs() {
     const root = doc?.documentElement ?? null;
@@ -9262,21 +9926,11 @@ function createLayoutOverridesEnhancer({
   doc?.addEventListener?.("click", onDocumentClick, true);
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
-  const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor(() => {
-      const { settings } = store.getSnapshot();
-      if (!settings.enabled || !settings.keepOverviewOpen) return;
-      const currentSessionId = bridge.getSnapshot().mainSessionId ?? "";
-      if (currentSessionId && lastOpenState && !appliedForSession.has(currentSessionId)) {
-        scheduleSync();
-      }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true
-    });
-  }
+  unsubscribeObserver = subscribeDomObserver(doc, () => {
+    const { settings } = store.getSnapshot();
+    if (!settings.enabled || !settings.keepOverviewOpen) return;
+    scheduleSync();
+  });
   sync();
   return {
     sync,
@@ -9286,8 +9940,8 @@ function createLayoutOverridesEnhancer({
       doc?.removeEventListener?.("click", onDocumentClick, true);
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       pendingRestoreSessionId = "";
       appliedForSession.clear();
       clearRootAttrs();
@@ -9298,7 +9952,6 @@ function createLayoutOverridesEnhancer({
 // src/client/enhancers/project-limit.ts
 var HIDDEN_ATTR = "data-dsh-pui-limit-hidden";
 var MORE_BTN_ATTR = "data-dsh-pui-limit-more";
-var EXPANDED_BY_LIMIT_ATTR = "data-dsh-pui-auto-expanded";
 function isExemptFromLimit(row, bridge) {
   if (row.getAttribute("aria-current") === "page" || row.getAttribute("aria-selected") === "true") {
     return true;
@@ -9327,8 +9980,9 @@ function createProjectLimitEnhancer({
 }) {
   let disposed = false;
   let scheduled = false;
-  let observer = null;
+  let unsubscribeObserver = null;
   const userExpandedGroups = /* @__PURE__ */ new Set();
+  const autoExpandedGroups = /* @__PURE__ */ new Set();
   const suppressedNativeOverflows = /* @__PURE__ */ new Set();
   function clearAll() {
     if (!doc) return;
@@ -9374,17 +10028,16 @@ function createProjectLimitEnhancer({
         for (const r of sessionRows) r.removeAttribute(HIDDEN_ATTR);
         container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
         restoreNativeOverflow(nativeOverflowBtn);
-        if (nativeOverflowBtn && nativeOverflowBtn.getAttribute("aria-expanded") === "false") {
-          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, "true");
+        if (nativeOverflowBtn && nativeOverflowBtn.getAttribute("aria-expanded") === "false" && !autoExpandedGroups.has(groupKey)) {
+          autoExpandedGroups.add(groupKey);
           nativeOverflowBtn.click();
         }
         continue;
       }
       if (limit === 10 && nativeOverflowBtn) {
         const isCollapsed = nativeOverflowBtn.getAttribute("aria-expanded") === "false";
-        const alreadyClickedOnce = nativeOverflowBtn.getAttribute(EXPANDED_BY_LIMIT_ATTR) === "10";
-        if (isCollapsed && !alreadyClickedOnce && sessionRows.length < 10) {
-          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, "10");
+        if (isCollapsed && !autoExpandedGroups.has(groupKey) && sessionRows.length < 10) {
+          autoExpandedGroups.add(groupKey);
           nativeOverflowBtn.click();
         }
       }
@@ -9404,6 +10057,13 @@ function createProjectLimitEnhancer({
           row.removeAttribute(HIDDEN_ATTR);
         }
       });
+      if (limit >= 1 && limit <= 4 && nativeOverflowBtn && !expanded) {
+        const workspaceId = groupKey.startsWith("workspace:") ? groupKey.slice("workspace:".length) : groupKey;
+        const totalWorkspaceSessions = bridge?.getSnapshot().workspaceSessionCounts?.get(workspaceId);
+        if (totalWorkspaceSessions !== void 0 && totalWorkspaceSessions > sessionRows.length) {
+          hiddenCount += totalWorkspaceSessions - sessionRows.length;
+        }
+      }
       if (hiddenCount === 0 && !expanded) {
         container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
         restoreNativeOverflow(nativeOverflowBtn);
@@ -9469,31 +10129,22 @@ function createProjectLimitEnhancer({
   }
   const unsub = store.subscribe(scheduleSync);
   const unsubBridge = bridge?.subscribe(scheduleSync);
-  const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      for (const rec of records) {
-        const target = rec.target;
-        if (target?.hasAttribute?.(MORE_BTN_ATTR)) continue;
-        if (rec.type === "attributes") {
-          const attr = rec.attributeName ?? "";
-          if (attr.startsWith("data-dsh-pui-")) continue;
-        }
-        if (rec.type === "childList") {
-          const onlyOwn = [...rec.addedNodes].every((n) => n.hasAttribute?.(MORE_BTN_ATTR)) && [...rec.removedNodes].every((n) => n.hasAttribute?.(MORE_BTN_ATTR));
-          if (onlyOwn) continue;
-        }
-        scheduleSync();
-        return;
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    for (const rec of records) {
+      const target = rec.target;
+      if (target?.hasAttribute?.(MORE_BTN_ATTR)) continue;
+      if (rec.type === "attributes") {
+        const attr = rec.attributeName ?? "";
+        if (attr.startsWith("data-dsh-pui-")) continue;
       }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-row-key", "aria-expanded"]
-    });
-  }
+      if (rec.type === "childList") {
+        const onlyOwn = [...rec.addedNodes].every((n) => n.hasAttribute?.(MORE_BTN_ATTR)) && [...rec.removedNodes].every((n) => n.hasAttribute?.(MORE_BTN_ATTR));
+        if (onlyOwn) continue;
+      }
+      scheduleSync();
+      return;
+    }
+  });
   sync();
   return {
     sync,
@@ -9502,9 +10153,10 @@ function createProjectLimitEnhancer({
       disposed = true;
       unsub();
       unsubBridge?.();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       userExpandedGroups.clear();
+      autoExpandedGroups.clear();
       clearAll();
     }
   };
@@ -9579,7 +10231,7 @@ function createSidebarBeamEnhancer({
 }) {
   let disposed = false;
   let scheduled = false;
-  let observer = null;
+  let unsubscribeObserver = null;
   const decoratedRows = /* @__PURE__ */ new Set();
   const taggedSpinners = /* @__PURE__ */ new Set();
   function clearRootProperties() {
@@ -9671,9 +10323,15 @@ function createSidebarBeamEnhancer({
       } else {
         root.removeAttribute("data-dsh-pui-sb-hide-spinner");
       }
-      root.style.setProperty("--dsh-pui-sb-speed", String(speedRatio));
+      const speedValue = String(speedRatio);
+      if (root.style.getPropertyValue("--dsh-pui-sb-speed") !== speedValue) {
+        root.style.setProperty("--dsh-pui-sb-speed", speedValue);
+      }
       for (let i = 0; i < 6; i++) {
-        root.style.setProperty(`--dsh-pui-stop-${i}`, stops[i] ?? stops[0] ?? "#4D6BFE");
+        const stopValue = stops[i] ?? stops[0] ?? "#4D6BFE";
+        if (root.style.getPropertyValue(`--dsh-pui-stop-${i}`) !== stopValue) {
+          root.style.setProperty(`--dsh-pui-stop-${i}`, stopValue);
+        }
       }
     }
     const bridgeSnap = bridge.getSnapshot();
@@ -9741,33 +10399,24 @@ function createSidebarBeamEnhancer({
   }
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
-  const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      for (const record of records) {
-        const target = record.target;
-        if (target?.hasAttribute?.(LAYER_ATTR) || target?.closest?.(`[${LAYER_ATTR}="true"]`)) {
-          continue;
-        }
-        if (record.type === "attributes") {
-          const attr = record.attributeName ?? "";
-          if (attr.startsWith("data-dsh-pui-")) continue;
-        }
-        if (record.type === "childList") {
-          const addedOnlySelf = [...record.addedNodes].every((n) => n.hasAttribute?.(LAYER_ATTR)) && [...record.removedNodes].every((n) => n.hasAttribute?.(LAYER_ATTR));
-          if (addedOnlySelf) continue;
-        }
-        scheduleSync();
-        return;
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    for (const record of records) {
+      const target = record.target;
+      if (target?.hasAttribute?.(LAYER_ATTR) || target?.closest?.(`[${LAYER_ATTR}="true"]`)) {
+        continue;
       }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-row-key", "data-state"]
-    });
-  }
+      if (record.type === "attributes") {
+        const attr = record.attributeName ?? "";
+        if (attr.startsWith("data-dsh-pui-")) continue;
+      }
+      if (record.type === "childList") {
+        const addedOnlySelf = [...record.addedNodes].every((n) => n.hasAttribute?.(LAYER_ATTR)) && [...record.removedNodes].every((n) => n.hasAttribute?.(LAYER_ATTR));
+        if (addedOnlySelf) continue;
+      }
+      scheduleSync();
+      return;
+    }
+  });
   sync();
   return {
     sync,
@@ -9776,8 +10425,8 @@ function createSidebarBeamEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearRootProperties();
       clearAllDecorations();
     }
@@ -9878,14 +10527,14 @@ function createTaskbarBadgeEnhancer({
   };
   const unsubStore = store.subscribe(sync);
   const unsubBridge = bridge.subscribe(sync);
-  const titleEl = doc?.querySelector?.("title") ?? null;
   const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && titleEl) {
+  const titleHost = doc?.head ?? null;
+  if (MutationObserverCtor && titleHost) {
     titleObserver = new MutationObserverCtor(() => {
       if (titleSyncing && doc?.title === lastAppliedTitle) return;
       sync();
     });
-    titleObserver.observe(titleEl, {
+    titleObserver.observe(titleHost, {
       childList: true,
       characterData: true,
       subtree: true
@@ -9936,11 +10585,7 @@ function findTitleAnchorElement(row) {
     if (el.querySelector("button[aria-haspopup]")) continue;
     const text = (el.textContent ?? "").trim();
     if (!text) continue;
-    let target = el;
-    while (target.children.length === 1 && target.firstElementChild && target.firstElementChild.tagName === "SPAN" && !target.firstElementChild.hasAttribute("data-dsh-pui-sb-layer")) {
-      target = target.firstElementChild;
-    }
-    return target;
+    return el;
   }
   return null;
 }
@@ -9951,7 +10596,7 @@ function createTitleContextEnhancer({
 }) {
   let disposed = false;
   let scheduled = false;
-  let observer = null;
+  let unsubscribeObserver = null;
   let activeTargets = /* @__PURE__ */ new Set();
   function clearAll() {
     for (const el of activeTargets) {
@@ -10022,22 +10667,13 @@ function createTitleContextEnhancer({
   }
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
-  const MutationObserverCtor = doc?.defaultView?.MutationObserver ?? (typeof MutationObserver === "function" ? MutationObserver : void 0);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      for (const rec of records) {
-        if (rec.type === "attributes" && rec.attributeName === PREFIX_ATTR) continue;
-        scheduleSync();
-        return;
-      }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-row-key"]
-    });
-  }
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    for (const rec of records) {
+      if (rec.type === "attributes" && rec.attributeName === PREFIX_ATTR) continue;
+      scheduleSync();
+      return;
+    }
+  });
   sync();
   return {
     sync,
@@ -10046,8 +10682,8 @@ function createTitleContextEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearAll();
     }
   };
@@ -10144,7 +10780,12 @@ function createMotionController(doc = typeof document !== "undefined" ? document
         animations.delete(animation);
       } else if (!animation.pending) {
         if (playState === "paused") {
-          ready.push([animation, timing]);
+          let cssPaused = false;
+          try {
+            cssPaused = doc?.defaultView?.getComputedStyle?.(target).animationPlayState === "paused";
+          } catch {
+          }
+          if (!cssPaused) ready.push([animation, timing]);
         } else if (playState === "running") {
           animation.pause();
         }
@@ -10152,7 +10793,11 @@ function createMotionController(doc = typeof document !== "undefined" ? document
     }
     for (const [animation, timing] of ready) {
       try {
-        animation.currentTime = timing.startTime + (now - timing.startFrame) * timing.rate;
+        const liveRate = Number(animation.playbackRate);
+        if (Number.isFinite(liveRate) && liveRate >= 0) timing.rate = liveRate;
+        const delta = Math.max(0, now - timing.lastFrame);
+        timing.lastFrame = now;
+        animation.currentTime = Number(animation.currentTime) + delta * timing.rate;
       } catch {
         animations.delete(animation);
       }
@@ -10174,7 +10819,6 @@ function createMotionController(doc = typeof document !== "undefined" ? document
   function track(animation) {
     if (!active || animations.has(animation) || animation.playState !== "running") return;
     if (!isManagedPluginAnimation(animation)) return;
-    const currentTime = Number(animation.currentTime);
     const playbackRate = animation.playbackRate;
     try {
       animation.pause();
@@ -10182,8 +10826,7 @@ function createMotionController(doc = typeof document !== "undefined" ? document
       return;
     }
     animations.set(animation, {
-      startFrame: nowMs2(),
-      startTime: currentTime,
+      lastFrame: nowMs2(),
       rate: playbackRate
     });
     scheduleFrame2();
@@ -10198,6 +10841,8 @@ function createMotionController(doc = typeof document !== "undefined" ? document
     if (doc?.hidden) {
       cancelFrame2();
     } else {
+      const now = nowMs2();
+      for (const timing of animations.values()) timing.lastFrame = now;
       scheduleFrame2();
     }
   }
@@ -10452,6 +11097,27 @@ function createClientStore(ctx, options = {}) {
     langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     cleanupCallbacks.push(() => langObserver.disconnect());
   }
+  const onStorage = (event) => {
+    if (disposed) return;
+    const storageEvent = event;
+    if (storageEvent.key !== SETTINGS_STORAGE_KEY || typeof storageEvent.newValue !== "string") return;
+    const incoming = parseSettingsJson(storageEvent.newValue);
+    if (!incoming) return;
+    localMutationSeq += 1;
+    setState((prev) => ({
+      ...prev,
+      settings: incoming,
+      resolvedLanguage: resolveLanguage(dshLocaleTag),
+      error: null,
+      ...incoming.enabled ? {} : { beamPreview: false, sidebarBeamPreview: false },
+      ...incoming.composerWorkingBeam ? {} : { beamPreview: false },
+      ...incoming.sidebarRunningBeam ? {} : { sidebarBeamPreview: false }
+    }));
+  };
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("storage", onStorage);
+    cleanupCallbacks.push(() => window.removeEventListener("storage", onStorage));
+  }
   const enqueueSync = (task) => {
     const run = writeChain.then(task);
     writeChain = run.then(
@@ -10623,6 +11289,13 @@ function createClientStore(ctx, options = {}) {
       if (!state.beamPreview && !state.sidebarBeamPreview) return;
       setState((prev) => ({ ...prev, beamPreview: false, sidebarBeamPreview: false }));
     },
+    dismissError() {
+      if (state.error === null) return;
+      setState((prev) => ({ ...prev, error: null }));
+    },
+    retrySync() {
+      return update(state.settings);
+    },
     syncFromHost,
     async checkForUpdates() {
       if (disposed || state.checkingUpdate) return;
@@ -10701,6 +11374,63 @@ function createClientStore(ctx, options = {}) {
   };
 }
 
+// src/client/ui/sidebar-beam-preview-css.ts
+function toPreviewCss(runtimeCss) {
+  const start = runtimeCss.indexOf("/* --- Sidebar Running Beam");
+  const end = runtimeCss.indexOf("/* Hide only native running ongoing spinner");
+  if (start < 0 || end < 0) return "";
+  let css = runtimeCss.slice(start, end);
+  css = css.replaceAll(
+    "html[data-dsh-pui-sb-style='pulse-inner'] body[data-ds-dark-theme] [data-dsh-pui-sb-running='true']",
+    "body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner']"
+  ).replaceAll(
+    "html[data-dsh-pui-sb-style='pulse-outside'] body[data-ds-dark-theme] [data-dsh-pui-sb-running='true']",
+    "body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-outside']"
+  ).replaceAll("html[data-dsh-pui-sb-style='pulse-inner']", ".dsh-pui-beam-sample[data-style='pulse-inner']").replaceAll("html[data-dsh-pui-sb-style='pulse-outside']", ".dsh-pui-beam-sample[data-style='pulse-outside']").replaceAll("[data-dsh-pui-sb-palette='accent']", "[data-palette='accent']").replaceAll("[data-dsh-pui-sb-state='waiting']", "[data-state='waiting']").replaceAll(" [data-dsh-pui-sb-running='true']", "").replaceAll("[data-dsh-pui-sb-running='true']", ".dsh-pui-beam-sample").replace(/(?<!-)dsh-pui-sb-/g, "dsh-pui-stage-");
+  return css;
+}
+var PREVIEW_SHELL_CSS = (
+  /* css */
+  `
+.dsh-pui-beam-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 18px;
+  border-radius: var(--dsw-radius-lg);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.dsh-pui-beam-sample {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 340px;
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dsh-pui-beam-sample[data-style='pulse-inner'],
+.dsh-pui-beam-sample[data-style='pulse-outside'] {
+  border-color: var(--dsw-alias-border-l1);
+}
+`
+);
+var SIDEBAR_BEAM_PREVIEW_CSS = `${PREVIEW_SHELL_CSS}
+${toPreviewCss(RUNTIME_CSS)}`;
+
 // src/client/ui/primitives-css.ts
 var SETTINGS_STYLE_NAME = "settings";
 var SETTINGS_CSS = (
@@ -10731,6 +11461,30 @@ var SETTINGS_CSS = (
   border: 0.5px solid var(--dsw-alias-state-error-primary);
   background: var(--dsw-alias-state-error-secondary);
   color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dsh-pui-alert-with-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dsh-pui-alert-text {
+  min-width: 0;
+}
+
+.dsh-pui-alert-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dsh-pui-version-published {
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;
 }
@@ -11248,311 +12002,12 @@ var SETTINGS_CSS = (
   text-align: right;
 }
 
-/* Inline sidebar beam preview stage */
-@keyframes dsh-pui-stage-sweep {
-  0% { transform: translate3d(-56%, 0, 0); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { transform: translate3d(104%, 0, 0); opacity: 0; }
-}
+${SIDEBAR_BEAM_PREVIEW_CSS}
 
-@keyframes dsh-pui-hue {
-  0% { filter: hue-rotate(0deg); }
-  100% { filter: hue-rotate(360deg); }
-}
-
-@keyframes dsh-pui-p1 {
-  0% { transform: translate3d(-36%, -44%, 0) scale(0.78, 0.86); opacity: 0.08; }
-  24% { transform: translate3d(-8%, -46%, 0) scale(1.2, 1.1); opacity: 0.94; }
-  52% { transform: translate3d(26%, -40%, 0) scale(0.96, 0.94); opacity: 0.44; }
-  74% { transform: translate3d(12%, 42%, 0) scale(0.76, 0.85); opacity: 0.06; }
-  100% { transform: translate3d(-36%, -44%, 0) scale(0.78, 0.86); opacity: 0.08; }
-}
-
-@keyframes dsh-pui-p2 {
-  0% { transform: translate3d(38%, 44%, 0) scale(0.76, 0.86); opacity: 0.07; }
-  28% { transform: translate3d(12%, 46%, 0) scale(1.22, 1.12); opacity: 0.96; }
-  58% { transform: translate3d(-28%, 42%, 0) scale(1.02, 0.96); opacity: 0.48; }
-  80% { transform: translate3d(-12%, -42%, 0) scale(0.75, 0.85); opacity: 0.06; }
-  100% { transform: translate3d(38%, 44%, 0) scale(0.76, 0.86); opacity: 0.07; }
-}
-
-@keyframes dsh-pui-p3 {
-  0% { transform: translate3d(44%, -26%, 0) scale(0.78, 0.88); opacity: 0.06; }
-  22% { transform: translate3d(32%, -44%, 0) scale(1.16, 1.08); opacity: 0.92; }
-  46% { transform: translate3d(42%, 32%, 0) scale(0.88, 0.94); opacity: 0.22; }
-  68% { transform: translate3d(-34%, 44%, 0) scale(1.18, 1.1); opacity: 0.88; }
-  88% { transform: translate3d(-44%, -22%, 0) scale(0.8, 0.86); opacity: 0.12; }
-  100% { transform: translate3d(44%, -26%, 0) scale(0.78, 0.88); opacity: 0.06; }
-}
-
-.dsh-pui-beam-stage {
+.dsh-pui-stage-pair {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 18px;
-  border-radius: var(--dsw-radius-lg);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-module-platform);
-}
-
-.dsh-pui-beam-sample {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  max-width: 340px;
-  padding: 8px 12px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.dsh-pui-stage-layer,
-.dsh-pui-stage-glow,
-.dsh-pui-stage-fade {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.dsh-pui-stage-layer {
-  overflow: hidden;
-  z-index: 2;
-}
-
-.dsh-pui-stage-glow {
-  overflow: hidden;
-}
-
-.dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.42) 5%, #000 13%, #000 87%, rgba(0, 0, 0, 0.42) 95%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.42) 5%, #000 13%, #000 87%, rgba(0, 0, 0, 0.42) 95%, transparent 100%);
-}
-
-.dsh-pui-stage-border {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.25px;
-  pointer-events: none;
-  overflow: hidden;
-  background: transparent;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.dsh-pui-stage-slide {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transform: translate3d(22%, 0, 0);
-  opacity: 0.88;
-  will-change: transform, opacity;
-  animation: dsh-pui-stage-sweep calc(2.8s / var(--dsh-pui-sb-speed, 1)) linear infinite;
-}
-
-.dsh-pui-stage-plume,
-.dsh-pui-stage-edge {
-  position: absolute;
-  left: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--dsh-pui-stop-0) 12%,
-    var(--dsh-pui-stop-1) 28%,
-    var(--dsh-pui-stop-2) 44%,
-    var(--dsh-pui-stop-3) 60%,
-    var(--dsh-pui-stop-4) 76%,
-    var(--dsh-pui-stop-5) 88%,
-    transparent 100%
-  );
-}
-
-.dsh-pui-stage-plume {
-  bottom: -9px;
-  width: 54%;
-  height: 19px;
-  filter: blur(9px);
-  opacity: 0.32;
-}
-
-.dsh-pui-stage-edge {
-  bottom: -1.5px;
-  width: 58%;
-  height: 4px;
-  filter: blur(0.4px);
-  opacity: 0.94;
-}
-
-body[data-ds-dark-theme] .dsh-pui-stage-plume {
-  opacity: 0.5;
-}
-
-body[data-ds-dark-theme] .dsh-pui-stage-edge {
-  opacity: 0.98;
-}
-
-.dsh-pui-stage-p1,
-.dsh-pui-stage-p2,
-.dsh-pui-stage-p3 {
-  display: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'],
-.dsh-pui-beam-sample[data-style='pulse-outside'] {
-  border-color: var(--dsw-alias-border-l1);
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-layer,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-layer {
-  inset: -1px;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-border,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border {
-  padding: 1px;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-slide,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-slide {
-  transform: none;
-  opacity: 1;
-  animation: dsh-pui-hue calc(10s / var(--dsh-pui-sb-speed, 1)) linear infinite;
-  will-change: filter;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'][data-palette='accent'] .dsh-pui-stage-slide,
-.dsh-pui-beam-sample[data-style='pulse-outside'][data-palette='accent'] .dsh-pui-stage-slide {
-  animation: none;
-  filter: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-border .dsh-pui-stage-fade,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border .dsh-pui-stage-fade {
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-edge,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-edge {
-  inset: 0;
-  width: auto;
-  height: auto;
-  background: none;
-  filter: saturate(1.4) brightness(0.9);
-  opacity: 0.96;
-}
-
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-edge,
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-edge {
-  filter: saturate(1.25) brightness(1.12);
-  opacity: 0.98;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p3,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p3 {
-  display: block;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--dsh-pui-spot-bg);
-  will-change: transform, opacity;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p1,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p1 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 32% 64% at 50% 50%, var(--dsh-pui-stop-0) 0%, color-mix(in srgb, var(--dsh-pui-stop-1) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p1 calc(4.1s / var(--dsh-pui-sb-speed, 1)) ease-in-out infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p2,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p2 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 34% 64% at 50% 50%, var(--dsh-pui-stop-2) 0%, color-mix(in srgb, var(--dsh-pui-stop-3) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p2 calc(5.7s / var(--dsh-pui-sb-speed, 1)) ease-in-out calc(-1.9s / var(--dsh-pui-sb-speed, 1)) infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-p3,
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-p3 {
-  --dsh-pui-spot-bg: radial-gradient(ellipse 30% 66% at 50% 50%, var(--dsh-pui-stop-4) 0%, color-mix(in srgb, var(--dsh-pui-stop-5) 46%, transparent) 42%, transparent 74%);
-  animation: dsh-pui-p3 calc(7.3s / var(--dsh-pui-sb-speed, 1)) ease-in-out calc(-3.8s / var(--dsh-pui-sb-speed, 1)) infinite;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-glow .dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(to bottom, #fff 0%, transparent 10px, transparent calc(100% - 10px), #fff 100%), linear-gradient(to right, #fff 0%, transparent 16px, transparent calc(100% - 16px), #fff 100%);
-  -webkit-mask-composite: source-over;
-  mask-image: linear-gradient(to bottom, #fff 0%, transparent 10px, transparent calc(100% - 10px), #fff 100%), linear-gradient(to right, #fff 0%, transparent 16px, transparent calc(100% - 16px), #fff 100%);
-  mask-composite: add;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-plume {
-  inset: 0;
-  width: auto;
-  height: auto;
-  background: none;
-  filter: blur(7px) saturate(1.3);
-  opacity: 0.3;
-}
-
-body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui-stage-plume {
-  filter: blur(7px) saturate(1.2);
-  opacity: 0.38;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] {
-  overflow: visible;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-layer {
-  overflow: visible;
-  z-index: auto;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-border {
-  z-index: 2;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-glow {
-  inset: -6px;
-  padding: 6px;
-  border-radius: calc(var(--dsw-radius-md) + 6px);
-  overflow: visible;
-  z-index: -1;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-glow .dsh-pui-stage-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to right, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%), linear-gradient(to right, transparent 0%, #000 5px, #000 calc(100% - 5px), transparent 100%);
-  mask-composite: intersect;
-}
-
-.dsh-pui-beam-sample[data-style='pulse-outside'] .dsh-pui-stage-plume {
-  inset: 6px;
-  width: auto;
-  height: auto;
-  background: none;
-  overflow: visible;
-  filter: blur(5px) saturate(1.3);
-  opacity: 0.56;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .dsh-pui-stage-sample-label {
@@ -11577,7 +12032,99 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   line-height: 1;
   font-weight: 500;
   background: var(--dsw-alias-interactive-bg-hover-accent, var(--dsw-alias-interactive-bg-hover));
-  color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}
+
+.dsh-pui-beam-sample[data-state='waiting'] .dsh-pui-stage-sample-tag {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+body[data-ds-dark-theme] .dsh-pui-beam-sample[data-state='waiting'] .dsh-pui-stage-sample-tag {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.2);
+}
+
+/* Inline working-composer stage preview (pure CSS conic-gradient) */
+@property --dsh-pui-cwp-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes dsh-pui-cwp-spin {
+  to {
+    --dsh-pui-cwp-angle: 360deg;
+  }
+}
+
+.dsh-pui-composer-stage {
+  display: flex;
+  justify-content: center;
+  padding: 6px 16px 10px;
+}
+
+.dsh-pui-composer-stage-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  max-width: 360px;
+  height: 62px;
+  padding: 15px 44px 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dsh-pui-composer-stage-line {
+  display: block;
+  width: 62%;
+  height: 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 22%, transparent);
+}
+
+.dsh-pui-composer-stage-line-short {
+  width: 38%;
+}
+
+.dsh-pui-composer-stage-send {
+  position: absolute;
+  right: 11px;
+  bottom: 10px;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 16%, transparent);
+}
+
+.dsh-pui-composer-stage-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: calc(1.5px * var(--dsh-pui-cwp-thickness, 1));
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--dsh-pui-cwp-angle),
+    transparent 0deg,
+    var(--dsh-pui-stop-0) 30deg,
+    var(--dsh-pui-stop-1) 58deg,
+    var(--dsh-pui-stop-2) 86deg,
+    var(--dsh-pui-stop-3) 114deg,
+    var(--dsh-pui-stop-4) 142deg,
+    var(--dsh-pui-stop-5) 170deg,
+    transparent 215deg 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: dsh-pui-cwp-spin calc(3.2s / var(--dsh-pui-cwp-speed, 1)) linear infinite;
 }
 
 .dsh-pui-version-status {
@@ -11632,7 +12179,8 @@ body[data-ds-dark-theme] .dsh-pui-beam-sample[data-style='pulse-inner'] .dsh-pui
   .dsh-pui-stage-slide,
   .dsh-pui-stage-p1,
   .dsh-pui-stage-p2,
-  .dsh-pui-stage-p3 {
+  .dsh-pui-stage-p3,
+  .dsh-pui-composer-stage-beam {
     animation: none !important;
     transition: none !important;
   }
@@ -11695,6 +12243,12 @@ function apply2(ctx) {
     };
     const syncEffortSlider = () => {
       const { settings } = store.getSnapshot();
+      if (settings.enabled) {
+        try {
+          effortSliderInternals.installStyles();
+        } catch {
+        }
+      }
       if (settings.enabled && effortReadyCtx) {
         if (!disposeEffortSlider) {
           try {
@@ -11708,6 +12262,12 @@ function apply2(ctx) {
         }
       } else {
         cleanupEffort();
+        if (!settings.enabled) {
+          try {
+            effortSliderInternals.uninstallStyles();
+          } catch {
+          }
+        }
       }
     };
     if (typeof ctx.inject === "function") {
@@ -11734,9 +12294,14 @@ function apply2(ctx) {
       syncEffortSlider();
     }
     disposables.push(store.subscribe(syncEffortSlider));
+    syncEffortSlider();
     disposables.push(() => {
       effortReadyCtx = null;
       cleanupEffort();
+      try {
+        effortSliderInternals.uninstallStyles();
+      } catch {
+      }
     });
     const bridge = createDshBridge(ctx);
     disposables.push(() => bridge.dispose());

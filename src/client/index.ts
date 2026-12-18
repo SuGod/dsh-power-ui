@@ -9,6 +9,7 @@ import {
   applyEffortSlider,
   bindEffortSliderStore,
   effortSliderInject,
+  effortSliderInternals,
 } from './effort-slider.ts';
 import {
   createComposerOverlaySlotComponent,
@@ -90,6 +91,15 @@ export function apply(ctx: ClientContextLike): () => void {
 
     const syncEffortSlider = () => {
       const { settings } = store.getSnapshot();
+      if (settings.enabled) {
+        // 样式表不再依赖 modelDirectories 就绪：设置页里的 EffortSliderDemo
+        // 在没有远端服务的环境也必须完整有样式。
+        try {
+          effortSliderInternals.installStyles();
+        } catch {
+          // Ignore style-install errors (fail-open).
+        }
+      }
       if (settings.enabled && effortReadyCtx) {
         if (!disposeEffortSlider) {
           try {
@@ -104,6 +114,13 @@ export function apply(ctx: ClientContextLike): () => void {
         }
       } else {
         cleanupEffort();
+        if (!settings.enabled) {
+          try {
+            effortSliderInternals.uninstallStyles();
+          } catch {
+            // Ignore style teardown errors.
+          }
+        }
       }
     };
 
@@ -136,9 +153,15 @@ export function apply(ctx: ClientContextLike): () => void {
     }
 
     disposables.push(store.subscribe(syncEffortSlider));
+    syncEffortSlider();
     disposables.push(() => {
       effortReadyCtx = null;
       cleanupEffort();
+      try {
+        effortSliderInternals.uninstallStyles();
+      } catch {
+        // Ignore style teardown errors.
+      }
     });
 
     const bridge = createDshBridge(ctx);

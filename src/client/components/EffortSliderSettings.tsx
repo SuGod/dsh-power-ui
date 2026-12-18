@@ -14,6 +14,15 @@ import {
   type PowerUiSettings,
 } from '../../shared/settings.ts';
 import { effortSliderInternals } from '../effort-slider.ts';
+import {
+  DETENT_THIRD,
+  clamp01,
+  detentTargetIndex,
+  indexFromPct,
+  pctFromIndex,
+  wheelStep,
+  type WheelGestureState,
+} from '../effort/math.ts';
 import type { ClientStore } from '../store.ts';
 import {
   Button,
@@ -44,6 +53,10 @@ type EffortSliderMathApi = {
   starDelayFor: (index: number, duration: number) => number;
   starHash01: (index: number, salt: number) => number;
   pctFromIndex: (index: number, count: number) => number;
+  indexFromPct: (pct: number, count: number) => number;
+  detentTargetIndex: (pos: number, cur: number, count: number, third?: number) => number;
+  DETENT_THIRD: number;
+  wheelStep: (event: WheelEvent, gesture: Record<string, unknown>, now: number) => number;
   clamp01: (value: number) => number;
 };
 
@@ -132,12 +145,73 @@ function EffortSliderDemo({
   const [rawIndex, setRawIndex] = useState(1);
   const index = Math.min(rawIndex, levelDefs.length - 1);
   const count = levelDefs.length;
-  const pct = effortApi.pctFromIndex(index, count);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  const wheelGestureRef = useRef<WheelGestureState>({});
+
+  useEffect(() => {
+    setRawIndex((prev) => Math.min(prev, Math.max(0, count - 1)));
+  }, [count]);
+
+  const indexAtClientX = (clientX: number): number => {
+    const track = trackRef.current;
+    if (!track || count < 2) return index;
+    const rect = track.getBoundingClientRect();
+    const usable = rect.width - 16;
+    if (usable <= 0) return index;
+    const pct = clamp01((clientX - rect.left - 8) / usable);
+    const pos = pct * Math.max(1, count - 1);
+    if (settings.effortMotion === 'fast') {
+      return detentTargetIndex(pos, index, count, DETENT_THIRD);
+    }
+    return indexFromPct(pct, count);
+  };
+
+  const onDemoPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || count < 2) return;
+    draggingRef.current = true;
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Pointer capture is optional in jsdom.
+    }
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+
+  const onDemoPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+
+  const endDemoDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore unsupported pointer capture in jsdom.
+    }
+    setRawIndex(indexAtClientX(event.clientX));
+  };
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || !settings.effortWheelTrack || count < 2) return;
+    const onWheel = (event: WheelEvent): void => {
+      const step = wheelStep(event, wheelGestureRef.current, Date.now());
+      if (!step) return;
+      setRawIndex((prev) => Math.max(0, Math.min(count - 1, Math.min(prev, count - 1) + step)));
+    };
+    track.addEventListener('wheel', onWheel, { passive: false });
+    return () => track.removeEventListener('wheel', onWheel);
+  }, [settings.effortWheelTrack, count]);
+
+  const pct = pctFromIndex(index, count);
   const palette = previewPalette(settings);
   const energy = effortApi.energyFor(pct);
   const fillEdge = effortApi.knobOffsetOf(pct);
-  const anchor = count > 1 ? effortApi.pctFromIndex(1, count) : 0;
-  const progress = anchor < 1 ? effortApi.clamp01((pct - anchor) / (1 - anchor)) : pct;
+  const anchor = count > 1 ? pctFromIndex(1, count) : 0;
+  const progress = anchor < 1 ? clamp01((pct - anchor) / (1 - anchor)) : pct;
   const glow = 0.45 + 0.55 * progress;
   const rate = Math.max(0.55, effortApi.speedFor(pct));
   const motion =
@@ -202,7 +276,7 @@ function EffortSliderDemo({
 
   const starNodes = effortApi.PARTICLES.map((particle, i) => {
     const duration = effortApi.starDurationFor(i);
-    const visibility = effortApi.clamp01((progress - i / effortApi.PARTICLES.length) / 0.22);
+    const visibility = clamp01((progress - i / effortApi.PARTICLES.length) / 0.22);
     const brightness = effortApi.starBrightnessFor(i);
     const b = (brightness * glow).toFixed(3);
     return (
@@ -285,12 +359,19 @@ function EffortSliderDemo({
           <div
             className="dsh-pui-ces-track"
             data-dsh-pui-ces-part="track"
+            ref={trackRef}
             role="slider"
             aria-label={t('effort.preview.aria')}
             aria-valuemin={0}
             aria-valuemax={Math.max(0, count - 1)}
             aria-valuenow={index}
             aria-valuetext={levelDefs[index]?.name}
+            tabIndex={0}
+            data-testid="dsh-pui-effort-demo-track"
+            onPointerDown={onDemoPointerDown}
+            onPointerMove={onDemoPointerMove}
+            onPointerUp={endDemoDrag}
+            onPointerCancel={endDemoDrag}
           >
             <div className="dsh-pui-ces-visuals" data-dsh-pui-ces-part="visuals" style={visualsStyle}>
               <div
@@ -342,7 +423,7 @@ function EffortSliderDemo({
                 className="dsh-pui-ces-tick"
                 data-dsh-pui-ces-part="tick"
                 data-on={tickIndex <= index ? '1' : '0'}
-                style={{ left: effortApi.knobOffsetOf(effortApi.pctFromIndex(tickIndex, count)) }}
+                style={{ left: effortApi.knobOffsetOf(pctFromIndex(tickIndex, count)) }}
               />
             ))}
             <span
@@ -530,14 +611,17 @@ export function EffortSliderSettings({ store }: { store: ClientStore }) {
             description={t('effort.startColor.desc')}
             testId="dsh-pui-effort-row-startColor"
             control={
-              <input
-                className="dsh-pui-effort-color"
-                type="color"
-                aria-label={t('effort.startColor.title')}
-                data-testid="dsh-pui-effort-startColor"
-                value={settings.effortStartColor}
-                onChange={(event) => updateColor('effortStartColor', event.target.value)}
-              />
+              <span className="dsh-pui-effort-color-wrap">
+                <input
+                  className="dsh-pui-effort-color"
+                  type="color"
+                  aria-label={t('effort.startColor.title')}
+                  data-testid="dsh-pui-effort-startColor"
+                  value={settings.effortStartColor}
+                  onChange={(event) => updateColor('effortStartColor', event.target.value)}
+                />
+                <span className="dsh-pui-effort-hex">{settings.effortStartColor}</span>
+              </span>
             }
           />
 
@@ -546,14 +630,17 @@ export function EffortSliderSettings({ store }: { store: ClientStore }) {
             description={t('effort.midColor.desc')}
             testId="dsh-pui-effort-row-midColor"
             control={
-              <input
-                className="dsh-pui-effort-color"
-                type="color"
-                aria-label={t('effort.midColor.title')}
-                data-testid="dsh-pui-effort-midColor"
-                value={settings.effortMidColor}
-                onChange={(event) => updateColor('effortMidColor', event.target.value)}
-              />
+              <span className="dsh-pui-effort-color-wrap">
+                <input
+                  className="dsh-pui-effort-color"
+                  type="color"
+                  aria-label={t('effort.midColor.title')}
+                  data-testid="dsh-pui-effort-midColor"
+                  value={settings.effortMidColor}
+                  onChange={(event) => updateColor('effortMidColor', event.target.value)}
+                />
+                <span className="dsh-pui-effort-hex">{settings.effortMidColor}</span>
+              </span>
             }
           />
 
@@ -562,14 +649,17 @@ export function EffortSliderSettings({ store }: { store: ClientStore }) {
             description={t('effort.endColor.desc')}
             testId="dsh-pui-effort-row-endColor"
             control={
-              <input
-                className="dsh-pui-effort-color"
-                type="color"
-                aria-label={t('effort.endColor.title')}
-                data-testid="dsh-pui-effort-endColor"
-                value={settings.effortEndColor}
-                onChange={(event) => updateColor('effortEndColor', event.target.value)}
-              />
+              <span className="dsh-pui-effort-color-wrap">
+                <input
+                  className="dsh-pui-effort-color"
+                  type="color"
+                  aria-label={t('effort.endColor.title')}
+                  data-testid="dsh-pui-effort-endColor"
+                  value={settings.effortEndColor}
+                  onChange={(event) => updateColor('effortEndColor', event.target.value)}
+                />
+                <span className="dsh-pui-effort-hex">{settings.effortEndColor}</span>
+              </span>
             }
           />
 
@@ -588,34 +678,35 @@ export function EffortSliderSettings({ store }: { store: ClientStore }) {
             }
           />
 
-          <SettingRow
-            title={t('effort.particleGlyph.title')}
-            description={t('effort.particleGlyph.desc')}
-            testId="dsh-pui-effort-row-particleGlyph"
-            control={
-              <input
-                className="dsh-pui-effort-glyph"
-                type="text"
-                maxLength={32}
-                aria-label={t('effort.particleGlyph.title')}
-                data-testid="dsh-pui-effort-particleGlyph"
-                value={glyphDraft}
-                disabled={settings.effortParticleShape !== 'glyph'}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setGlyphDraft(next);
-                  if (next.trim()) {
-                    void store.update({ effortParticleGlyph: next });
-                  }
-                }}
-                onBlur={() => {
-                  if (!glyphDraft.trim()) {
-                    setGlyphDraft(settings.effortParticleGlyph);
-                  }
-                }}
-              />
-            }
-          />
+          {settings.effortParticleShape === 'glyph' ? (
+            <SettingRow
+              title={t('effort.particleGlyph.title')}
+              description={t('effort.particleGlyph.desc')}
+              testId="dsh-pui-effort-row-particleGlyph"
+              control={
+                <input
+                  className="dsh-pui-effort-glyph"
+                  type="text"
+                  maxLength={32}
+                  aria-label={t('effort.particleGlyph.title')}
+                  data-testid="dsh-pui-effort-particleGlyph"
+                  value={glyphDraft}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setGlyphDraft(next);
+                    if (next.trim()) {
+                      void store.update({ effortParticleGlyph: next });
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!glyphDraft.trim()) {
+                      setGlyphDraft(settings.effortParticleGlyph);
+                    }
+                  }}
+                />
+              }
+            />
+          ) : null}
 
           <div className="dsh-pui-effort-actions">
             <Button

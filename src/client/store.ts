@@ -55,6 +55,8 @@ export interface ClientStore {
   setBeamPreview(active: boolean): void;
   setSidebarBeamPreview(active: boolean): void;
   clearPreviews(): void;
+  dismissError(): void;
+  retrySync(): Promise<void>;
   syncFromHost(): Promise<void>;
   checkForUpdates(): Promise<void>;
   dispose(): void;
@@ -272,6 +274,30 @@ export function createClientStore(
     cleanupCallbacks.push(() => langObserver.disconnect());
   }
 
+  // Cross-window / cross-tab settings sync: localStorage writes from another window
+  // emit a `storage` event in this window without a page reload.
+  const onStorage = (event: Event): void => {
+    if (disposed) return;
+    const storageEvent = event as StorageEvent;
+    if (storageEvent.key !== SETTINGS_STORAGE_KEY || typeof storageEvent.newValue !== 'string') return;
+    const incoming = parseSettingsJson(storageEvent.newValue);
+    if (!incoming) return;
+    localMutationSeq += 1;
+    setState((prev) => ({
+      ...prev,
+      settings: incoming,
+      resolvedLanguage: resolveLanguage(dshLocaleTag),
+      error: null,
+      ...(incoming.enabled ? {} : { beamPreview: false, sidebarBeamPreview: false }),
+      ...(incoming.composerWorkingBeam ? {} : { beamPreview: false }),
+      ...(incoming.sidebarRunningBeam ? {} : { sidebarBeamPreview: false }),
+    }));
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', onStorage);
+    cleanupCallbacks.push(() => window.removeEventListener('storage', onStorage));
+  }
+
   const enqueueSync = (task: () => Promise<void>): Promise<void> => {
     const run = writeChain.then(task);
     writeChain = run.then(
@@ -452,6 +478,13 @@ export function createClientStore(
     clearPreviews(): void {
       if (!state.beamPreview && !state.sidebarBeamPreview) return;
       setState((prev) => ({ ...prev, beamPreview: false, sidebarBeamPreview: false }));
+    },
+    dismissError(): void {
+      if (state.error === null) return;
+      setState((prev) => ({ ...prev, error: null }));
+    },
+    retrySync(): Promise<void> {
+      return update(state.settings);
     },
     syncFromHost,
     async checkForUpdates(): Promise<void> {

@@ -6,6 +6,7 @@
 
 import type { DshBridge } from '../bridge.ts';
 import type { ClientStore } from '../store.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 
 export interface TitleContextEnhancer {
   sync(): void;
@@ -37,17 +38,9 @@ export function findTitleAnchorElement(row: HTMLElement): HTMLElement | null {
     if (el.querySelector('button[aria-haspopup]')) continue;
     const text = (el.textContent ?? '').trim();
     if (!text) continue;
-    // Descend single inline span wrapper if MarqueeText wraps text in an inner span
-    let target: Element = el;
-    while (
-      target.children.length === 1 &&
-      target.firstElementChild &&
-      target.firstElementChild.tagName === 'SPAN' &&
-      !target.firstElementChild.hasAttribute('data-dsh-pui-sb-layer')
-    ) {
-      target = target.firstElementChild;
-    }
-    return target as HTMLElement;
+    // Keep the outer MarqueeText host: DSH translates its inner travel span
+    // during hover marquee, so a prefix on an inner span would scroll away.
+    return el;
   }
   return null;
 }
@@ -63,7 +56,7 @@ export function createTitleContextEnhancer({
 }): TitleContextEnhancer {
   let disposed = false;
   let scheduled = false;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
   let activeTargets = new Set<HTMLElement>();
 
   function clearAll(): void {
@@ -149,24 +142,13 @@ export function createTitleContextEnhancer({
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
 
-  const MutationObserverCtor =
-    doc?.defaultView?.MutationObserver ??
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      for (const rec of records) {
-        if (rec.type === 'attributes' && rec.attributeName === PREFIX_ATTR) continue;
-        scheduleSync();
-        return;
-      }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-row-key'],
-    });
-  }
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    for (const rec of records) {
+      if (rec.type === 'attributes' && rec.attributeName === PREFIX_ATTR) continue;
+      scheduleSync();
+      return;
+    }
+  });
 
   sync();
 
@@ -177,8 +159,8 @@ export function createTitleContextEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearAll();
     },
   };

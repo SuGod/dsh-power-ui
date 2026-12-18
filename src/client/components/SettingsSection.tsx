@@ -20,6 +20,7 @@ import { EffortSliderSettings } from './EffortSliderSettings.tsx';
 import {
   BeamStagePreview,
   Button,
+  ComposerStagePreview,
   PalettePills,
   SectionGroup,
   Segmented,
@@ -59,6 +60,7 @@ export function SettingsSection({
   const { settings, error, beamPreview, sidebarBeamPreview, version, schemaVersion, checkingUpdate, updateCheck } =
     snapshot;
   const [copiedUpgrade, setCopiedUpgrade] = useState(false);
+  const [copiedTarball, setCopiedTarball] = useState(false);
   const t = store.t;
 
   // Automatically clear transient live previews whenever the Settings view closes or unmounts.
@@ -73,6 +75,12 @@ export function SettingsSection({
     const timer = window.setTimeout(() => setCopiedUpgrade(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copiedUpgrade]);
+
+  useEffect(() => {
+    if (!copiedTarball) return;
+    const timer = window.setTimeout(() => setCopiedTarball(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedTarball]);
 
   const composerPaletteItems = COMPOSER_BEAM_PALETTES.map((key) => ({
     value: key,
@@ -122,8 +130,26 @@ export function SettingsSection({
       <h2 className="dsh-pui-page-title">{t('page.title')}</h2>
 
       {error ? (
-        <div className="dsh-pui-alert" role="alert">
-          {error}
+        <div className="dsh-pui-alert dsh-pui-alert-with-actions" role="alert">
+          <span className="dsh-pui-alert-text">{error}</span>
+          <span className="dsh-pui-alert-actions">
+            <Button
+              variant="ghost"
+              size="sm"
+              testId="dsh-pui-btn-retry-sync"
+              onClick={() => void store.retrySync()}
+            >
+              {t('common.retry')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              testId="dsh-pui-btn-dismiss-error"
+              onClick={() => store.dismissError()}
+            >
+              {t('common.dismiss')}
+            </Button>
+          </span>
         </div>
       ) : null}
 
@@ -229,6 +255,18 @@ export function SettingsSection({
 
                   <div className="dsh-pui-subrow dsh-pui-subrow-divided">
                     <div className="dsh-pui-submeta">
+                      <div className="dsh-pui-subtitle">{t('effects.composerStage.title')}</div>
+                      <div className="dsh-pui-subdesc">{t('effects.composerStage.desc')}</div>
+                    </div>
+                  </div>
+                  <ComposerStagePreview
+                    palette={settings.composerWorkingBeamPalette}
+                    speedPercent={settings.composerWorkingBeamSpeed}
+                    thicknessPercent={settings.composerWorkingBeamThickness}
+                  />
+
+                  <div className="dsh-pui-subrow dsh-pui-subrow-divided">
+                    <div className="dsh-pui-submeta">
                       <div className="dsh-pui-subtitle">{t('effects.preview.title')}</div>
                       <div className="dsh-pui-subdesc">
                         {beamPreview
@@ -311,13 +349,23 @@ export function SettingsSection({
                     />
                   </div>
 
-                  <BeamStagePreview
-                    palette={effectiveSidebarPalette}
-                    style={settings.sidebarRunningBeamStyle}
-                    speedPercent={settings.sidebarRunningBeamSpeed}
-                    sampleText={t('effects.sidebarStage.sample')}
-                    badgeText={t('effects.sidebarStage.badge')}
-                  />
+                  <div className="dsh-pui-stage-pair">
+                    <BeamStagePreview
+                      palette={effectiveSidebarPalette}
+                      style={settings.sidebarRunningBeamStyle}
+                      speedPercent={settings.sidebarRunningBeamSpeed}
+                      sampleText={t('effects.sidebarStage.sample')}
+                      badgeText={t('effects.sidebarStage.badge')}
+                    />
+                    <BeamStagePreview
+                      palette={effectiveSidebarPalette}
+                      style={settings.sidebarRunningBeamStyle}
+                      speedPercent={settings.sidebarRunningBeamSpeed}
+                      sampleText={t('effects.sidebarStage.waitingSample')}
+                      badgeText={t('effects.sidebarStage.waitingBadge')}
+                      state="waiting"
+                    />
+                  </div>
 
                   <div className="dsh-pui-subrow dsh-pui-subrow-divided">
                     <div className="dsh-pui-submeta">
@@ -559,6 +607,11 @@ export function SettingsSection({
                     </a>
                   </div>
                   <div>{t('version.check.upgradeHint', { latest: updateCheck.latestVersion })}</div>
+                  {updateCheck.publishedAt ? (
+                    <div className="dsh-pui-version-published" data-testid="dsh-pui-version-published">
+                      {t('version.check.publishedAt', { date: updateCheck.publishedAt.slice(0, 10) })}
+                    </div>
+                  ) : null}
                   {updateCheck.cliUpgradeCommand ? (
                     <>
                       <code className="dsh-pui-version-code">{updateCheck.cliUpgradeCommand}</code>
@@ -578,6 +631,23 @@ export function SettingsSection({
                         >
                           {copiedUpgrade ? t('version.check.copied') : t('version.check.copyCli')}
                         </Button>
+                        {updateCheck.tarballUrl ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            testId="dsh-pui-btn-copy-tarball"
+                            onClick={() => {
+                              try {
+                                void window.navigator?.clipboard?.writeText(updateCheck.tarballUrl ?? '');
+                                setCopiedTarball(true);
+                              } catch {
+                                // Ignore clipboard restrictions inside sandboxed frames.
+                              }
+                            }}
+                          >
+                            {copiedTarball ? t('version.check.copied') : t('version.check.copyTarball')}
+                          </Button>
+                        ) : null}
                       </div>
                     </>
                   ) : null}

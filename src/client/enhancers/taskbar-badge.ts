@@ -1,7 +1,7 @@
 /**
  * Taskbar Unread Badge enhancer:
  * Prefixes `document.title` with `(N) ` when background/unfocused sessions finish unread or await user approval.
- * Uses a `titleSyncing` mutex and `<title>` `MutationObserver` so DSH title updates preserve the badge without feedback loops.
+ * Uses a `titleSyncing` mutex and a `document.head` `MutationObserver` so DSH title updates preserve the badge without feedback loops.
  */
 
 import type { DshBridge } from '../bridge.ts';
@@ -131,16 +131,16 @@ export function createTaskbarBadgeEnhancer({
   const unsubStore = store.subscribe(sync);
   const unsubBridge = bridge.subscribe(sync);
 
-  const titleEl = doc?.querySelector?.('title') ?? null;
   const MutationObserverCtor =
     doc?.defaultView?.MutationObserver ??
     (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && titleEl) {
+  const titleHost = doc?.head ?? null;
+  if (MutationObserverCtor && titleHost) {
     titleObserver = new MutationObserverCtor(() => {
       if (titleSyncing && doc?.title === lastAppliedTitle) return;
       sync();
     });
-    titleObserver.observe(titleEl, {
+    titleObserver.observe(titleHost, {
       childList: true,
       characterData: true,
       subtree: true,

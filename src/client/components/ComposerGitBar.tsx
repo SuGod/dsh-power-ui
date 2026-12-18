@@ -8,6 +8,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,6 +22,7 @@ import type {
 } from '../../host/git-context.ts';
 import type { DshBridge } from '../bridge.ts';
 import type { SessionScopedSlotProps } from '../dsh-contracts.d.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 import { mountReactRoot, renderPortal, type ReactRootLike } from '../react-portal.ts';
 import type { ClientStore } from '../store.ts';
 
@@ -95,6 +97,20 @@ function SearchIcon() {
     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.3" />
       <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M13 8a5 5 0 1 1-1.46-3.54M13 2.8v2.9h-2.9"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -200,7 +216,8 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
   const [switching, setSwitching] = useState('');
   const [query, setQuery] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [popoverCoords, setPopoverCoords] = useState({ top: 0, left: 0 });
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [popoverCoords, setPopoverCoords] = useState({ top: 0, left: 0, openAbove: false });
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -295,14 +312,25 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const left = Math.max(8, Math.min(rect.left, vw - 292));
-    const top = Math.max(8, rect.top - 8);
-    setPopoverCoords({ top, left });
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const width = popoverRef.current?.offsetWidth || 292;
+    const estimatedHeight = popoverRef.current?.offsetHeight || 320;
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    const openAbove =
+      rect.bottom + 4 + estimatedHeight > vh - 12 && rect.top - 4 - estimatedHeight >= 12;
+    const preferredTop = openAbove ? rect.bottom + 4 : rect.top - 4 - estimatedHeight;
+    const top = Math.max(8, Math.min(preferredTop, Math.max(8, vh - estimatedHeight - 8)));
+    setPopoverCoords({ top, left, openAbove });
   }, []);
+
+  useLayoutEffect(() => {
+    if (branchOpen) updatePopoverPosition();
+  }, [branchOpen, branches, loadingBranches, errorMsg, updatePopoverPosition]);
 
   useEffect(() => {
     if (!branchOpen) return;
     setQuery('');
+    setActiveIndex(-1);
     setErrorMsg('');
     updatePopoverPosition();
     void loadBranchList();
@@ -394,6 +422,46 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
       (b.checkedOutPath && b.checkedOutPath.toLowerCase().includes(q)),
   );
 
+  const branchOptionId = (optionIndex: number): string => `dsh-pui-git-branch-option-${optionIndex}`;
+  const isBranchDisabled = (item: GitBranchEntry): boolean =>
+    Boolean(item.checkedOutPath) || Boolean(switching) || Boolean(git.operation && !item.current);
+  const selectableIndexes = filteredBranches
+    .map((item, optionIndex) => (isBranchDisabled(item) ? -1 : optionIndex))
+    .filter((optionIndex) => optionIndex >= 0);
+
+  const moveBranchActive = (delta: number): void => {
+    if (!selectableIndexes.length) {
+      setActiveIndex(-1);
+      return;
+    }
+    const currentPosition = selectableIndexes.indexOf(activeIndex);
+    const nextPosition =
+      currentPosition < 0
+        ? delta > 0
+          ? 0
+          : selectableIndexes.length - 1
+        : (currentPosition + delta + selectableIndexes.length) % selectableIndexes.length;
+    const nextIndex = selectableIndexes[nextPosition]!;
+    setActiveIndex(nextIndex);
+    const option = document.getElementById(branchOptionId(nextIndex));
+    option?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  const onBranchSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveBranchActive(event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'Enter' && activeIndex >= 0) {
+      const activeBranch = filteredBranches[activeIndex];
+      if (activeBranch && !isBranchDisabled(activeBranch)) {
+        event.preventDefault();
+        void handleSelectBranch(activeBranch);
+      }
+    }
+  };
+
   const popoverNode =
     branchOpen && typeof document !== 'undefined' && document.body
       ? renderPortal(
@@ -404,10 +472,10 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
             aria-label={store.t('git.switchBranch')}
             data-testid="dsh-pui-composer-git-popover"
             data-dsh-pui-git-popover="true"
+            data-placement={popoverCoords.openAbove ? 'top' : 'bottom'}
             style={{
               left: `${popoverCoords.left}px`,
               top: `${popoverCoords.top}px`,
-              transform: 'translateY(-100%)',
             }}
           >
             <div className="dsh-pui-git-pop-search">
@@ -419,8 +487,45 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
                 data-testid="dsh-pui-composer-git-search"
                 placeholder={store.t('git.searchBranches')}
                 aria-label={store.t('git.searchBranches')}
-                onChange={(e) => setQuery(e.target.value)}
+                aria-activedescendant={
+                  activeIndex >= 0 && filteredBranches[activeIndex]
+                    ? branchOptionId(activeIndex)
+                    : undefined
+                }
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActiveIndex(-1);
+                }}
+                onKeyDown={onBranchSearchKeyDown}
               />
+            </div>
+
+            <div className="dsh-pui-git-pop-meta">
+              <span className="dsh-pui-git-pop-count" data-testid="dsh-pui-composer-git-count">
+                {store.t('git.branchCount', {
+                  count: filteredBranches.length,
+                  total: (branches ?? []).length,
+                })}
+              </span>
+              {git.dirty ? (
+                <span className="dsh-pui-git-dirty-summary" data-testid="dsh-pui-composer-git-dirty-summary">
+                  {store.t('git.dirtySummary')}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="dsh-pui-git-refresh"
+                data-testid="dsh-pui-composer-git-refresh"
+                disabled={loadingBranches}
+                aria-label={store.t('git.refreshBranches')}
+                title={store.t('git.refreshBranches')}
+                onClick={() => {
+                  void loadBranchList();
+                  void refreshContext(true);
+                }}
+              >
+                <RefreshIcon />
+              </button>
             </div>
 
             <div className="dsh-pui-git-pop-body" role="listbox" aria-label={store.t('git.switchBranch')}>
@@ -456,20 +561,25 @@ export function ComposerGitBarView({ store, bridge, fetchImpl = fetch }: Compose
                 <div className="dsh-pui-git-pop-empty">{store.t('git.noBranches')}</div>
               ) : null}
 
-              {filteredBranches.map((item) => {
+              {filteredBranches.map((item, optionIndex) => {
                 const occupied = Boolean(item.checkedOutPath);
                 const busy = switching === item.name;
-                const disabled = occupied || Boolean(switching) || Boolean(git.operation && !item.current);
+                const disabled = isBranchDisabled(item);
                 return (
                   <button
                     key={item.name}
+                    id={branchOptionId(optionIndex)}
                     type="button"
                     role="option"
                     aria-selected={item.current ? 'true' : 'false'}
                     disabled={disabled}
                     className="dsh-pui-git-branch-row"
                     data-current={item.current ? 'true' : 'false'}
+                    data-active={optionIndex === activeIndex ? 'true' : 'false'}
                     data-testid={`dsh-pui-composer-git-branch-${item.name}`}
+                    onMouseEnter={() => {
+                      if (!disabled) setActiveIndex(optionIndex);
+                    }}
                     onClick={() => void handleSelectBranch(item)}
                   >
                     <BranchIcon />
@@ -627,7 +737,19 @@ export function createComposerGitBarEnhancer({
   let disposed = false;
   let mountContainer: HTMLElement | null = null;
   let reactRoot: ReactRootLike | null = null;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
+  let syncScheduled = false;
+
+  function scheduleSync(): void {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
 
   function unmountPortal(): void {
     if (reactRoot) {
@@ -691,23 +813,17 @@ export function createComposerGitBarEnhancer({
   const unsubStore = store.subscribe(sync);
   const unsubBridge = bridge.subscribe(sync);
 
-  const MutationObserverCtor =
-    doc?.defaultView?.MutationObserver ??
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target as Element | null;
-        return (
-          !target?.hasAttribute?.(MOUNT_ATTR) &&
-          !target?.closest?.(`[${MOUNT_ATTR}="true"]`) &&
-          !target?.hasAttribute?.('data-dsh-pui-git-popover')
-        );
-      });
-      if (relevant) sync();
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target as Element | null;
+      return (
+        !target?.hasAttribute?.(MOUNT_ATTR) &&
+        !target?.closest?.(`[${MOUNT_ATTR}="true"]`) &&
+        !target?.hasAttribute?.('data-dsh-pui-git-popover')
+      );
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
 
   sync();
 
@@ -718,8 +834,8 @@ export function createComposerGitBarEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       unmountPortal();
       if (doc) {
         for (const stale of doc.querySelectorAll(`[${MOUNT_ATTR}="true"]`)) {

@@ -525,14 +525,21 @@ export function BeamStagePreview({
   speedPercent,
   sampleText,
   badgeText,
+  state = 'active',
 }: {
   palette: ComposerBeamPalette;
   style: SidebarBeamStyle;
   speedPercent: number;
   sampleText: string;
   badgeText: string;
+  state?: 'active' | 'waiting';
 }) {
-  const stops = getPaletteCssStops(palette);
+  // Waiting-for-approval always uses the built-in amber palette (mirrors the
+  // real sidebar `[data-dsh-pui-sb-state='waiting']` override).
+  const stops =
+    state === 'waiting'
+      ? ['#D97706', '#F59E0B', '#FCD34D', '#FCD34D', '#F59E0B', '#D97706']
+      : getPaletteCssStops(palette);
   const speedScale = Math.max(0.25, Math.min(2, speedPercent / 100));
   const styleVars: Record<string, string> = {
     '--dsh-pui-sb-speed': String(speedScale),
@@ -547,6 +554,7 @@ export function BeamStagePreview({
         className="dsh-pui-beam-sample"
         data-style={style}
         data-palette={palette}
+        data-state={state}
         style={styleVars as React.CSSProperties}
       >
         <span className="dsh-pui-stage-layer" aria-hidden="true">
@@ -575,6 +583,48 @@ export function BeamStagePreview({
         </span>
         <span className="dsh-pui-stage-sample-label">{sampleText}</span>
         <span className="dsh-pui-stage-sample-tag">{badgeText}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Inline miniature of the working-composer bezel beam for the settings drawer.
+ * It mirrors the live palette stops, speed multiplier and thickness scale with
+ * a pure CSS conic-gradient (no WebGL context).
+ */
+export function ComposerStagePreview({
+  palette,
+  speedPercent,
+  thicknessPercent,
+}: {
+  palette: ComposerBeamPalette;
+  speedPercent: number;
+  thicknessPercent: number;
+}) {
+  const stops = getPaletteCssStops(palette);
+  const speedScale = Math.max(0.25, Math.min(2, speedPercent / 100));
+  const thicknessScale = Math.max(0.25, Math.min(2, thicknessPercent / 100));
+  const styleVars: Record<string, string> = {
+    '--dsh-pui-cwp-speed': String(speedScale),
+    '--dsh-pui-cwp-thickness': String(thicknessScale),
+  };
+  stops.forEach((stop, idx) => {
+    styleVars[`--dsh-pui-stop-${idx}`] = stop;
+  });
+
+  return (
+    <div
+      className="dsh-pui-composer-stage"
+      data-palette={palette}
+      style={styleVars as React.CSSProperties}
+      aria-hidden="true"
+    >
+      <div className="dsh-pui-composer-stage-inner">
+        <span className="dsh-pui-composer-stage-line" />
+        <span className="dsh-pui-composer-stage-line dsh-pui-composer-stage-line-short" />
+        <span className="dsh-pui-composer-stage-send" />
+        <span className="dsh-pui-composer-stage-beam" />
       </div>
     </div>
   );

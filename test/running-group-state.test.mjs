@@ -200,7 +200,7 @@ test('TitleContext injects only an MM-DD date prefix, skips inline inputs, and c
           <div data-row-key="workspace:ws1">Repo</div>
           <div data-row-key="session:s1">
             <span class="slot"><span data-state="done"></span></span>
-            <div class="titleWrap"><span class="titleInner">Fix login bug</span></div>
+            <span class="titleText"><span class="titleInner">Fix login bug</span></span>
             <span class="rowResting">2m</span>
           </div>
           <div data-row-key="session:s2">
@@ -211,7 +211,7 @@ test('TitleContext injects only an MM-DD date prefix, skips inline inputs, and c
         <div data-testid="flat">
           <div data-row-key="session:s3">
             <span class="slot"><span data-state="done"></span></span>
-            <div class="titleWrap"><span class="titleInner">Flat chat</span></div>
+            <span class="titleText"><span class="titleInner">Flat chat</span></span>
           </div>
         </div>
       </body>
@@ -238,11 +238,12 @@ test('TitleContext injects only an MM-DD date prefix, skips inline inputs, and c
   const enhancer = createTitleContextEnhancer({ store, bridge, doc: dom.window.document });
   await flushMicrotasks();
 
-  const groupedTitle = dom.window.document.querySelector('[data-row-key="session:s1"] .titleInner');
+  const groupedTitle = dom.window.document.querySelector('[data-row-key="session:s1"] .titleText');
   const renamingRow = dom.window.document.querySelector('[data-row-key="session:s2"]');
-  const flatTitle = dom.window.document.querySelector('[data-row-key="session:s3"] .titleInner');
+  const flatTitle = dom.window.document.querySelector('[data-row-key="session:s3"] .titleText');
 
   assert.equal(groupedTitle.getAttribute('data-dsh-pui-title-prefix'), '03-09');
+  assert.equal(dom.window.document.querySelector('[data-row-key="session:s1"] .titleInner').hasAttribute('data-dsh-pui-title-prefix'), false);
   assert.equal(renamingRow.querySelector('[data-dsh-pui-title-prefix]'), null);
   assert.equal(flatTitle.getAttribute('data-dsh-pui-title-prefix'), '03-09');
 

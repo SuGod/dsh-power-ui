@@ -12,8 +12,7 @@ const FRAME_REQUEST_LEAD_MS = 4;
 const PLUGIN_ANIMATION_PREFIX = 'dsh-pui-';
 
 interface AnimationTimingState {
-  startFrame: number;
-  startTime: number;
+  lastFrame: number;
   rate: number;
 }
 
@@ -136,7 +135,16 @@ export function createMotionController(
         animations.delete(animation);
       } else if (!animation.pending) {
         if (playState === 'paused') {
-          ready.push([animation, timing]);
+          // CSS can pause a managed animation independently (`data-energy='0'`
+          // sets animation-play-state: paused). Our own pause() also leaves
+          // playState === 'paused', so consult the computed style to tell.
+          let cssPaused = false;
+          try {
+            cssPaused = doc?.defaultView?.getComputedStyle?.(target).animationPlayState === 'paused';
+          } catch {
+            // Environments without a layout engine cannot report computed styles.
+          }
+          if (!cssPaused) ready.push([animation, timing]);
         } else if (playState === 'running') {
           animation.pause();
         }
@@ -144,7 +152,13 @@ export function createMotionController(
     }
     for (const [animation, timing] of ready) {
       try {
-        animation.currentTime = timing.startTime + (now - timing.startFrame) * timing.rate;
+        // setStarRate() mutates playbackRate while we own the clock, so read
+        // the live value every frame instead of trusting the rate cached at track().
+        const liveRate = Number(animation.playbackRate);
+        if (Number.isFinite(liveRate) && liveRate >= 0) timing.rate = liveRate;
+        const delta = Math.max(0, now - timing.lastFrame);
+        timing.lastFrame = now;
+        animation.currentTime = Number(animation.currentTime) + delta * timing.rate;
       } catch {
         animations.delete(animation);
       }
@@ -169,7 +183,6 @@ export function createMotionController(
   function track(animation: Animation): void {
     if (!active || animations.has(animation) || animation.playState !== 'running') return;
     if (!isManagedPluginAnimation(animation)) return;
-    const currentTime = Number(animation.currentTime);
     const playbackRate = animation.playbackRate;
     try {
       animation.pause();
@@ -177,8 +190,7 @@ export function createMotionController(
       return;
     }
     animations.set(animation, {
-      startFrame: nowMs(),
-      startTime: currentTime,
+      lastFrame: nowMs(),
       rate: playbackRate,
     });
     scheduleFrame();
@@ -195,6 +207,8 @@ export function createMotionController(
     if (doc?.hidden) {
       cancelFrame();
     } else {
+      const now = nowMs();
+      for (const timing of animations.values()) timing.lastFrame = now;
       scheduleFrame();
     }
   }

@@ -13,6 +13,7 @@ import {
   isSafeBranchName,
   listWorkspaceBranches,
   openWorkspaceFolder,
+  parseGitStatusPorcelainV2,
   parseHeadContent,
   parseWorktreePorcelain,
   switchWorkspaceBranch,
@@ -117,6 +118,71 @@ test('pure helpers: isSafeBranchName, parseHeadContent, and parseWorktreePorcela
   assert.equal(parsedWt.length, 2);
   assert.equal(parsedWt[0].branch, 'main');
   assert.equal(parsedWt[1].detached, true);
+});
+
+test('parseGitStatusPorcelainV2 reads branch headers, ahead/behind, and dirty records', () => {
+  const info = parseGitStatusPorcelainV2(
+    [
+      '# branch.oid 0123456789abcdef0123456789abcdef01234567',
+      '# branch.head feat/v2',
+      '# branch.upstream origin/feat/v2',
+      '# branch.ab +3 -1',
+      '1 .M N... 100644 100644 100644 aaaaaaa bbbbbbb src/app.ts',
+      '? notes.txt',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(info.oid, '0123456789abcdef0123456789abcdef01234567');
+  assert.equal(info.branch, 'feat/v2');
+  assert.equal(info.upstream, 'origin/feat/v2');
+  assert.equal(info.ahead, 3);
+  assert.equal(info.behind, 1);
+  assert.equal(info.dirty, true);
+
+  const clean = parseGitStatusPorcelainV2(
+    ['# branch.oid 0123456789abcdef0123456789abcdef01234567', '# branch.head main', '# branch.ab +0 -0', ''].join('\n'),
+  );
+  assert.equal(clean.dirty, false);
+  assert.equal(clean.ahead, 0);
+  assert.equal(clean.behind, 0);
+});
+
+test('inspectWorkspaceGitContext uses one porcelain=v2 --branch probe', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'dsh-pui-git-probe-'));
+  const repoDir = path.join(root, 'probe-repo');
+  try {
+    mkdirSync(path.join(repoDir, '.git'), { recursive: true });
+    writeFileSync(path.join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
+    const calls = [];
+    const git = await inspectWorkspaceGitContext(repoDir, {
+      force: true,
+      execGit: async (_cwd, args) => {
+        calls.push([...args]);
+        return {
+          ok: true,
+          stdout: [
+            '# branch.oid 0123456789abcdef0123456789abcdef01234567',
+            '# branch.head main',
+            '# branch.upstream origin/main',
+            '# branch.ab +4 -2',
+            '1 .M N... 100644 100644 100644 aaaaaaa bbbbbbb README.md',
+            '',
+          ].join('\n'),
+          stderr: '',
+          code: 0,
+        };
+      },
+    });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].slice(-2), ['--porcelain=v2', '--branch']);
+    assert.equal(git.dirty, true);
+    assert.equal(git.ahead, 4);
+    assert.equal(git.behind, 2);
+    assert.equal(git.branch, 'main');
+  } finally {
+    clearGitContextCache();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('real temporary git repository & worktree inspection, single-flight dedupe, branch listing, switching, and routes', async () => {

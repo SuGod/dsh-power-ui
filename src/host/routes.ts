@@ -117,7 +117,13 @@ export function createRoutesHandler({
         return;
       }
 
-      const target = new URL(req.url ?? '/', 'http://127.0.0.1');
+      let target: URL;
+      try {
+        target = new URL(req.url ?? '/', 'http://127.0.0.1');
+      } catch {
+        sendJson(res, 400, { ok: false, code: 'INVALID_URL', error: 'Malformed request URL' });
+        return;
+      }
       const pathname = target.pathname;
       const method = (req.method ?? 'GET').toUpperCase();
 

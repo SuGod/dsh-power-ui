@@ -8,6 +8,7 @@
 
 import type { DshBridge } from '../bridge.ts';
 import type { ClientStore } from '../store.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 
 export interface LayoutOverridesEnhancer {
   sync(): void;
@@ -60,7 +61,7 @@ export function createLayoutOverridesEnhancer({
   let lastOpenState = false;
   let pendingRestoreSessionId = '';
   let followScheduled = false;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
   const appliedForSession = new Set<string>();
 
   function clearRootAttrs(): void {
@@ -167,23 +168,13 @@ export function createLayoutOverridesEnhancer({
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
 
-  const MutationObserverCtor =
-    doc?.defaultView?.MutationObserver ??
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor(() => {
-      const { settings } = store.getSnapshot();
-      if (!settings.enabled || !settings.keepOverviewOpen) return;
-      const currentSessionId = bridge.getSnapshot().mainSessionId ?? '';
-      if (currentSessionId && lastOpenState && !appliedForSession.has(currentSessionId)) {
-        scheduleSync();
-      }
-    });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-    });
-  }
+  unsubscribeObserver = subscribeDomObserver(doc, () => {
+    const { settings } = store.getSnapshot();
+    if (!settings.enabled || !settings.keepOverviewOpen) return;
+    // Also react when the panel closes itself (Escape / overlay / inner close
+    // button) so `lastOpenState` cannot stay stale for the next session.
+    scheduleSync();
+  });
 
   sync();
 
@@ -195,8 +186,8 @@ export function createLayoutOverridesEnhancer({
       doc?.removeEventListener?.('click', onDocumentClick, true);
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       pendingRestoreSessionId = '';
       appliedForSession.clear();
       clearRootAttrs();

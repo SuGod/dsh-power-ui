@@ -10,7 +10,7 @@ Initial public release of `dsh-power-ui` for DeepSeek Harness (`^0.3.0-rc.2`, ve
 ### Features
 
 - **Beams & Halos (`流光与动效`)**
-  - **Composer Working Beam**: WebGL2 SDF rounded-box beam (`BEAM_VERT_SRC` / `BEAM_FRAG_SRC`) with SVG stroke-dash fallback, `gemini` / `aurora` / `colorful` / `neon` / `accent` palettes, speed & thickness sliders, smooth fade-out, viewport/focus/visibility throttling, and `pendingInteraction` waiting-state activation.
+  - **Composer Working Beam**: WebGL2-first (WebGL1 fallback) SDF rounded-box beam (`BEAM_VERT_SRC` / `BEAM_FRAG_SRC`) with SVG stroke-dash fallback, `gemini` / `aurora` / `colorful` / `neon` / `accent` palettes, speed & thickness sliders, smooth fade-out, viewport/focus/visibility throttling, and `pendingInteraction` waiting-state activation.
   - **Sidebar Running Beam**: `sweep` / `pulse-inner` / `pulse-outside` styles, synced or standalone palette, amber confirmation highlight, optional native spinner hiding (`data-state="ongoing"` only), and idle stage preview.
   - **Frame Rate Controller**: Synchronized `15 / 24 / 30 / 45 / 60 / Match display` frame cap across plugin WebGL and CSS animations.
 - **Codex Effort Slider (`推理等级滑条`)**

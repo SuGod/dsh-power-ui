@@ -336,6 +336,52 @@ export function parseWorktreePorcelain(stdout = ''): WorktreePorcelainEntry[] {
   return entries;
 }
 
+export interface GitStatusPorcelainV2Info {
+  oid: string;
+  branch: string;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  dirty: boolean;
+}
+
+/**
+ * Parses the single `git status --porcelain=v2 --branch` probe:
+ * `# branch.oid` / `# branch.head` / `# branch.upstream` / `# branch.ab +ahead -behind`
+ * plus any porcelain record line (changed, unmerged, untracked) as dirty.
+ */
+export function parseGitStatusPorcelainV2(stdout = ''): GitStatusPorcelainV2Info {
+  let oid = '';
+  let branch = '';
+  let upstream = '';
+  let ahead = 0;
+  let behind = 0;
+  let dirty = false;
+
+  for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+    const line = rawLine.replace(/\r$/, '');
+    if (!line) continue;
+    if (line.startsWith('# branch.oid ')) {
+      const value = line.slice('# branch.oid '.length).trim();
+      oid = value === '(initial)' ? '' : value;
+    } else if (line.startsWith('# branch.head ')) {
+      branch = line.slice('# branch.head '.length).trim();
+    } else if (line.startsWith('# branch.upstream ')) {
+      upstream = line.slice('# branch.upstream '.length).trim();
+    } else if (line.startsWith('# branch.ab ')) {
+      const match = line.match(/^# branch\.ab \+(\d+) -(\d+)$/);
+      if (match) {
+        ahead = Math.max(0, Number.parseInt(match[1]!, 10) || 0);
+        behind = Math.max(0, Number.parseInt(match[2]!, 10) || 0);
+      }
+    } else if (!line.startsWith('#')) {
+      dirty = true;
+    }
+  }
+
+  return { oid, branch, upstream, ahead, behind, dirty };
+}
+
 function summarizeGitError(stderr = ''): string {
   const lines = String(stderr || '')
     .split(/\r?\n/)
@@ -483,43 +529,38 @@ export async function inspectWorkspaceGitContext(
       }
     }
 
-    const [rawHead, operation, statusRes, countRes] = await Promise.all([
+    const [rawHead, operation, statusRes] = await Promise.all([
       readBoundedText(join(gitDir, 'HEAD'), 1024),
       detectOperation(gitDir),
-      execGit(found.gitRootPath, ['-c', 'core.quotepath=false', 'status', '--porcelain'], {
-        timeoutMs: 2500,
-      }),
-      execGit(found.gitRootPath, ['rev-list', '--left-right', '--count', '@{u}...HEAD'], {
+      execGit(found.gitRootPath, ['-c', 'core.quotepath=false', 'status', '--porcelain=v2', '--branch'], {
         timeoutMs: 2500,
       }),
     ]);
 
     const headState = parseHeadContent(rawHead);
+    const statusInfo = parseGitStatusPorcelainV2(statusRes.ok ? statusRes.stdout : '');
     const folderName = inferFolderName(startPath || found.gitRootPath);
     const worktreeName = isWorktree
       ? inferFolderName(found.gitRootPath) || folderName || basename(gitDir)
       : '';
-    const dirty = Boolean(statusRes.ok && statusRes.stdout.trim().length > 0);
-    let behind = 0;
-    let ahead = 0;
-    if (countRes.ok) {
-      const parts = countRes.stdout.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        behind = Math.max(0, Number.parseInt(parts[0]!, 10) || 0);
-        ahead = Math.max(0, Number.parseInt(parts[1]!, 10) || 0);
-      }
-    }
+    const statusBranch = statusInfo.branch === '(detached)' ? '' : statusInfo.branch;
+    const branch = headState.branch || statusBranch;
+    const detached = headState.detached || statusInfo.branch === '(detached)';
+    const headSha = headState.headSha || statusInfo.oid.slice(0, 7);
+    const dirty = Boolean(statusRes.ok && statusInfo.dirty);
+    const ahead = statusRes.ok ? statusInfo.ahead : 0;
+    const behind = statusRes.ok ? statusInfo.behind : 0;
 
     return storeCache({
-      available: Boolean(headState.branch || headState.headSha),
+      available: Boolean(branch || headSha),
       missing: false,
       isWorktree,
       worktreeName,
       repoName,
       folderName,
-      branch: headState.branch,
-      detached: headState.detached,
-      headSha: headState.headSha,
+      branch,
+      detached,
+      headSha,
       operation,
       dirty,
       ahead,

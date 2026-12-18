@@ -60,6 +60,22 @@ function readInitialJsonObject(filePath: string): Record<string, unknown> | unde
   return undefined;
 }
 
+async function renameWithRetry(fromPath: string, toPath: string): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await rename(fromPath, toPath);
+      return;
+    } catch (err) {
+      lastError = err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') throw err;
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 async function writeJsonAtomic(filePath: string, payload: PowerUiSettings): Promise<void> {
   const dir = path.dirname(filePath);
   await mkdir(dir, { recursive: true });
@@ -68,7 +84,7 @@ async function writeJsonAtomic(filePath: string, payload: PowerUiSettings): Prom
   const serialized = `${JSON.stringify(documentPayload, null, 2)}\n`;
   try {
     await writeFile(tmpPath, serialized, 'utf8');
-    await rename(tmpPath, filePath);
+    await renameWithRetry(tmpPath, filePath);
   } catch (err) {
     try {
       await rm(tmpPath, { force: true });
@@ -104,6 +120,7 @@ export function createSettingsStore(
   let current: PowerUiSettings = initialMigration.settings;
 
   let writeQueue: Promise<void> = Promise.resolve();
+  let migrationPersisted = !initialMigration.migrated;
 
   const enqueueWrite = (computeNext: () => PowerUiSettings): Promise<PowerUiSettings> => {
     const run = writeQueue.then(async () => {
@@ -119,6 +136,15 @@ export function createSettingsStore(
     );
     return run;
   };
+
+  // A successful legacy-schema migration is persisted once at startup, so later launches
+  // do not repeat the same migration on every read.
+  if (!migrationPersisted) {
+    migrationPersisted = true;
+    void enqueueWrite(() => current).catch(() => {
+      // Keep the store usable even when the migrated snapshot cannot be written immediately.
+    });
+  }
 
   return {
     filePath,

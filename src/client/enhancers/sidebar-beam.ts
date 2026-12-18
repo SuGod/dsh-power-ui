@@ -12,6 +12,7 @@ import {
 } from '../../shared/palettes.ts';
 import type { BridgeSessionRecord, DshBridge } from '../bridge.ts';
 import type { ClientStore } from '../store.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 
 export interface SidebarBeamEnhancer {
   sync(): void;
@@ -102,7 +103,7 @@ export function createSidebarBeamEnhancer({
 }): SidebarBeamEnhancer {
   let disposed = false;
   let scheduled = false;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
   const decoratedRows = new Set<HTMLElement>();
   const taggedSpinners = new Set<HTMLElement>();
 
@@ -207,9 +208,15 @@ export function createSidebarBeamEnhancer({
       } else {
         root.removeAttribute('data-dsh-pui-sb-hide-spinner');
       }
-      root.style.setProperty('--dsh-pui-sb-speed', String(speedRatio));
+      const speedValue = String(speedRatio);
+      if (root.style.getPropertyValue('--dsh-pui-sb-speed') !== speedValue) {
+        root.style.setProperty('--dsh-pui-sb-speed', speedValue);
+      }
       for (let i = 0; i < 6; i++) {
-        root.style.setProperty(`--dsh-pui-stop-${i}`, stops[i] ?? stops[0] ?? '#4D6BFE');
+        const stopValue = stops[i] ?? stops[0] ?? '#4D6BFE';
+        if (root.style.getPropertyValue(`--dsh-pui-stop-${i}`) !== stopValue) {
+          root.style.setProperty(`--dsh-pui-stop-${i}`, stopValue);
+        }
       }
     }
 
@@ -288,11 +295,7 @@ export function createSidebarBeamEnhancer({
   const unsubStore = store.subscribe(scheduleSync);
   const unsubBridge = bridge.subscribe(scheduleSync);
 
-  const MutationObserverCtor =
-    doc?.defaultView?.MutationObserver ??
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
       for (const record of records) {
         const target = record.target as Element | null;
         if (target?.hasAttribute?.(LAYER_ATTR) || target?.closest?.(`[${LAYER_ATTR}="true"]`)) {
@@ -312,13 +315,6 @@ export function createSidebarBeamEnhancer({
         return;
       }
     });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-row-key', 'data-state'],
-    });
-  }
 
   sync();
 
@@ -329,8 +325,8 @@ export function createSidebarBeamEnhancer({
       disposed = true;
       unsubStore();
       unsubBridge();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearRootProperties();
       clearAllDecorations();
     },

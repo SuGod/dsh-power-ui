@@ -45,6 +45,7 @@ export interface BridgeSnapshot {
   readonly mainSessionId: string | undefined;
   readonly sessionsById: ReadonlyMap<string, BridgeSessionRecord>;
   readonly workspaceOrder: readonly string[];
+  readonly workspaceSessionCounts: ReadonlyMap<string, number>;
   readonly signature: string;
 }
 
@@ -166,6 +167,7 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
     mainSessionId: undefined,
     sessionsById: new Map(),
     workspaceOrder: [],
+    workspaceSessionCounts: new Map(),
     signature: '',
   });
   let snapshot: BridgeSnapshot = emptySnapshot;
@@ -181,8 +183,10 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
       { workspaceId: string; title: string; path: string }
     >();
     const workspaceOrder: string[] = [];
+    const workspaceSessionCounts = new Map<string, number>();
     for (const ws of workspaceItems) {
       workspaceOrder.push(ws.workspaceId);
+      workspaceSessionCounts.set(ws.workspaceId, ws.sessionIds?.length ?? 0);
       const wsTitle = (ws.title && ws.title.trim()) || basenameOfPath(ws.path) || ws.workspaceId;
       for (const sid of ws.sessionIds ?? []) {
         sessionToWorkspace.set(sid, {
@@ -277,6 +281,7 @@ export function createDshBridge(ctx?: ClientContextLike): DshBridge {
       mainSessionId,
       sessionsById,
       workspaceOrder,
+      workspaceSessionCounts,
       signature,
     });
   }

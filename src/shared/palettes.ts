@@ -46,10 +46,18 @@ export const BEAM_PALETTE_GL = Object.freeze({
 
 export const ACCENT_FALLBACK_HEX = '#4D6BFE';
 
+/**
+ * DSH's `--dsw-alias-brand-primary` is the high-contrast ink/on-brand colour
+ * (black in light theme, white in dark). The real DeepSeek accent is
+ * `--dsw-alias-state-business-primary`; prefer it and keep brand-primary only
+ * as a legacy fallback.
+ */
+export const ACCENT_CSS_TOKEN = `var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX}))`;
+
 export const ACCENT_CSS_COLORS: readonly string[] = Object.freeze([
-  `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`,
-  `color-mix(in srgb, var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX}) 72%, white)`,
-  `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`,
+  ACCENT_CSS_TOKEN,
+  `color-mix(in srgb, ${ACCENT_CSS_TOKEN} 72%, white)`,
+  ACCENT_CSS_TOKEN,
 ]);
 
 export const WAITING_PALETTE_HEX: readonly string[] = Object.freeze([
@@ -132,6 +140,6 @@ export function getPaletteSwatch(paletteKey: ComposerBeamPalette): string {
     case 'neon':
       return 'conic-gradient(from 30deg, #00D6FA, #4766FF, #D133FA, #FA3394, #00D6FA)';
     case 'accent':
-      return `var(--dsw-alias-brand-primary, ${ACCENT_FALLBACK_HEX})`;
+      return `linear-gradient(135deg, var(--dsw-alias-state-business-primary, ${ACCENT_FALLBACK_HEX}), color-mix(in srgb, var(--dsw-alias-state-business-primary, ${ACCENT_FALLBACK_HEX}) 55%, white))`;
   }
 }

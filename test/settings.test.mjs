@@ -721,6 +721,35 @@ test('dist/client.js loads via __ModuleLoader__, registers settings slots, syncs
     );
     assert.equal(activeRegistrations.size, 0);
 
+    // 3.4: EffortSliderDemo styles must exist even when modelDirectories never becomes ready.
+    const noModelRegistrations = new Map();
+    const noModelCtx = {
+      slots: {
+        inject(slotName, factory) {
+          const disposeReg = factory();
+          return () => disposeReg?.();
+        },
+        register(options, component) {
+          noModelRegistrations.set(`${options.name}:${options.id}`, { options, component });
+          return () => noModelRegistrations.delete(`${options.name}:${options.id}`);
+        },
+      },
+      inject() {
+        return () => {};
+      },
+    };
+    const disposeNoModel = pluginExports.apply(noModelCtx);
+    assert.equal(
+      Boolean(dom.window.document.head.querySelector('style[data-dsh-pui-style="effort-slider"]')),
+      true,
+    );
+    assert.equal(noModelRegistrations.has('conversation.input.right:codex-effort-slider'), false);
+    disposeNoModel();
+    assert.equal(
+      dom.window.document.head.querySelector('style[data-dsh-pui-style="effort-slider"]'),
+      null,
+    );
+
     // 2. Test ClientStore optimistic update, legacy effort migration, host error surfacing, reset, and language auto-tracking
     dom.window.localStorage.setItem(
       LEGACY_EFFORT_STORAGE_KEY,

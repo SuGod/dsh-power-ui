@@ -14,10 +14,12 @@ import React, {
 } from 'react';
 import { mountReactRoot, renderPortal, type ReactRootLike } from '../react-portal.ts';
 import type { DshBridge } from '../bridge.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 import {
   RunningGroupStateMachine,
   type RunningGroupItem,
   type RunningGroupOptions,
+  type RunningGroupView,
 } from '../running-group-state.ts';
 import type { ClientStore } from '../store.ts';
 
@@ -26,6 +28,22 @@ const MOUNT_ATTR = 'data-dsh-pui-running-group-mount';
 const MIN_LIST_HEIGHT = 88;
 const DEFAULT_LIST_HEIGHT = 212;
 const RAIL_MIN_WIDTH = 120;
+
+const EMPTY_RUNNING_GROUP_VIEW: RunningGroupView = {
+  items: [],
+  activeCount: 0,
+  hasRunning: false,
+  hasUnread: false,
+  hasRead: false,
+};
+
+function formatRelativeTime(t: ClientStore['t'], updatedAtMs: number): string {
+  const elapsed = Math.max(0, Date.now() - updatedAtMs);
+  if (elapsed < 60_000) return t('monitor.time.justNow');
+  if (elapsed < 3_600_000) return t('monitor.time.minutesAgo', { count: Math.floor(elapsed / 60_000) });
+  if (elapsed < 86_400_000) return t('monitor.time.hoursAgo', { count: Math.floor(elapsed / 3_600_000) });
+  return t('monitor.time.daysAgo', { count: Math.floor(elapsed / 86_400_000) });
+}
 
 function getMaxListHeight(): number {
   const vh = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 800;
@@ -112,7 +130,7 @@ function RunningSpinner() {
 }
 
 interface HoverCardState {
-  item: RunningGroupItem;
+  item: RunningGroupItem & { preview?: boolean };
   top: number;
   left: number;
 }
@@ -134,8 +152,10 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
   const [isResizing, setIsResizing] = useState(false);
   const [hoverCard, setHoverCard] = useState<HoverCardState | null>(null);
   const [revision, setRevision] = useState(0);
+  const [view, setView] = useState<RunningGroupView>(EMPTY_RUNNING_GROUP_VIEW);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | 0>(0);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const previousMainSessionRef = useRef<string | undefined>(bridgeSnap.mainSessionId);
 
   const bumpRevision = useCallback(() => setRevision((r) => r + 1), []);
 
@@ -227,9 +247,6 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
     [listMaxHeight],
   );
 
-  // Trigger revision reference read so linter keeps focus reactivity wired
-  void revision;
-
   const { settings, sidebarBeamPreview } = storeSnap;
   const opts: RunningGroupOptions = {
     enabled: settings.enabled,
@@ -237,13 +254,33 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
     sidebarRunningGroupKeepUnread: settings.sidebarRunningGroupKeepUnread,
     sidebarRunningGroupKeepRead: settings.sidebarRunningGroupKeepRead,
   };
+  const focused = typeof document !== 'undefined' ? document.hasFocus?.() !== false : true;
+
+  // `computeVisible` mutates the state machine (consumes transitional markers),
+  // so it must never run in the React render phase. Derive the view in an
+  // effect after bridge/store/focus changes settle instead.
+  useEffect(() => {
+    if (previousMainSessionRef.current !== bridgeSnap.mainSessionId) {
+      previousMainSessionRef.current = bridgeSnap.mainSessionId;
+      if (bridgeSnap.mainSessionId) {
+        machine.noteViewedFinished(bridgeSnap.mainSessionId, bridgeSnap, opts);
+      }
+    }
+    setView(machine.computeVisible(bridgeSnap, opts, focused));
+  }, [
+    machine,
+    bridgeSnap,
+    settings.enabled,
+    settings.sidebarRunningGroup,
+    settings.sidebarRunningGroupKeepUnread,
+    settings.sidebarRunningGroupKeepRead,
+    focused,
+    revision,
+  ]);
 
   if (!opts.enabled || !opts.sidebarRunningGroup) {
     return null;
   }
-
-  const focused = typeof document !== 'undefined' ? document.hasFocus?.() !== false : true;
-  const view = machine.computeVisible(bridgeSnap, opts, focused);
 
   const items: Array<RunningGroupItem & { preview?: boolean }> = [...view.items];
   if (items.length === 0 && sidebarBeamPreview) {
@@ -283,7 +320,11 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
     if (!rect) return;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const left = Math.min(Math.max(8, rect.right + 8), Math.max(8, vw - 272));
+    let left = rect.right + 8;
+    if (left + 260 > vw - 8) {
+      left = Math.max(8, rect.left - 260 - 8);
+    }
+    left = Math.min(Math.max(8, left), Math.max(8, vw - 272));
     const top = Math.min(Math.max(8, rect.top), Math.max(8, vh - 120));
     hoverTimerRef.current = setTimeout(() => {
       hoverTimerRef.current = 0;
@@ -348,11 +389,19 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
             <div className="dsh-pui-run-hc-meta">
               <span>{hoverCard.item.workspaceName ?? ''}</span>
               <span>
-                {hoverCard.item.status === 'waiting'
-                  ? store.t('monitor.waiting')
-                  : hoverCard.item.activeSubagents > 0
-                    ? store.t('monitor.subtasks', { count: hoverCard.item.activeSubagents })
-                    : hoverCard.item.status}
+                {hoverCard.item.preview
+                  ? store.t('monitor.preview')
+                  : hoverCard.item.status === 'waiting'
+                    ? store.t('monitor.status.waiting')
+                    : hoverCard.item.activeSubagents > 0
+                      ? store.t('monitor.subtasks', { count: hoverCard.item.activeSubagents })
+                      : hoverCard.item.status === 'unread'
+                        ? store.t('monitor.status.unread')
+                        : hoverCard.item.status === 'read'
+                          ? store.t('monitor.status.read')
+                          : store.t('monitor.status.running')}
+                {' · '}
+                {formatRelativeTime(store.t, hoverCard.item.updatedAtMs)}
               </span>
             </div>
           </div>,
@@ -390,6 +439,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
             type="button"
             className="dsh-pui-run-toggle"
             aria-expanded={!collapsed}
+            aria-controls="dsh-pui-running-list"
             data-testid="dsh-pui-running-toggle"
             onClick={() => setCollapsed((c) => !c)}
           >
@@ -416,18 +466,20 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
           ) : null}
         </div>
 
-        {!collapsed ? (
-          <div
-            className="dsh-pui-run-list"
-            role="list"
-            data-testid="dsh-pui-running-list"
-            style={{ maxHeight: `${listMaxHeight}px` }}
-            onScroll={() => hideHover(false)}
-          >
+        <div
+          id="dsh-pui-running-list"
+          className="dsh-pui-run-list"
+          role="list"
+          data-testid="dsh-pui-running-list"
+          data-collapsed={collapsed ? 'true' : 'false'}
+          aria-hidden={collapsed || undefined}
+          style={{ maxHeight: collapsed ? '0px' : `${listMaxHeight}px` }}
+          onScroll={() => hideHover(false)}
+        >
             {items.map((item) => {
               const rowButton = (
                 <button
-                  key={item.preview ? undefined : item.id}
+                  key={item.id}
                   type="button"
                   role="listitem"
                   className="dsh-pui-run-item"
@@ -489,8 +541,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
 
               return rowButton;
             })}
-          </div>
-        ) : null}
+        </div>
 
         {!collapsed ? (
           <div
@@ -502,6 +553,7 @@ export function RunningGroupPanel({ store, bridge, machine }: RunningGroupPanelP
             aria-valuemin={MIN_LIST_HEIGHT}
             aria-valuemax={getMaxListHeight()}
             aria-valuenow={listMaxHeight}
+            aria-valuetext={store.t('monitor.resizeValue', { height: listMaxHeight })}
             title={store.t('monitor.resizeTip')}
             data-testid="dsh-pui-running-resize"
             data-resizing={isResizing ? 'true' : undefined}
@@ -545,9 +597,21 @@ export function createRunningGroupEnhancer({
   let disposed = false;
   let mountContainer: HTMLElement | null = null;
   let reactRoot: ReactRootLike | null = null;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
+  let syncScheduled = false;
   let resizeObserver: ResizeObserver | null = null;
   let observedParent: HTMLElement | null = null;
+
+  function scheduleSync(): void {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
 
   function unmountPortal(): void {
     if (reactRoot) {
@@ -632,17 +696,14 @@ export function createRunningGroupEnhancer({
     }
   }
 
-  const unsubStore = store.subscribe(sync);
-  if (typeof MutationObserver === 'function' && doc?.body) {
-    observer = new MutationObserver((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target as Element | null;
-        return !target?.hasAttribute?.(MOUNT_ATTR) && !target?.closest?.(`[${MOUNT_ATTR}="true"]`);
-      });
-      if (relevant) sync();
+  const unsubStore = store.subscribe(scheduleSync);
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target as Element | null;
+      return !target?.hasAttribute?.(MOUNT_ATTR) && !target?.closest?.(`[${MOUNT_ATTR}="true"]`);
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
 
   sync();
 
@@ -652,8 +713,8 @@ export function createRunningGroupEnhancer({
       if (disposed) return;
       disposed = true;
       unsubStore();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       machine.clearAll();
       unmountPortal();
       if (doc) {

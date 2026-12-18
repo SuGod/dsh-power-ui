@@ -62,7 +62,7 @@ test('palette stops expand to 6 stops and handle accent / waiting / sync', () =>
   assert.equal(resolveEffectiveSidebarPalette('sync', 'aurora'), 'aurora');
   assert.equal(resolveEffectiveSidebarPalette('neon', 'aurora'), 'neon');
   assert.match(getPaletteSwatch('colorful'), /^conic-gradient\(/);
-  assert.match(getPaletteSwatch('accent'), /--dsw-alias-brand-primary/);
+  assert.match(getPaletteSwatch('accent'), /--dsw-alias-state-business-primary/);
   assert.equal(BEAM_PALETTE_GL.aurora.length, 4);
   assert.equal(WAITING_PALETTE_GL.length, 6);
 });

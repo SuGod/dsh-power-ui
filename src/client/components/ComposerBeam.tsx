@@ -13,6 +13,7 @@ import {
 import type { ComposerBeamPalette } from '../../shared/settings.ts';
 import type { DshBridge } from '../bridge.ts';
 import type { SessionScopedSlotProps } from '../dsh-contracts.d.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 import type { MotionController } from '../motion.ts';
 import type { ClientStore } from '../store.ts';
 
@@ -146,6 +147,7 @@ export const BEAM_FRAG_SRC = `
     float thickness = clamp(u_thickness, 0.25, 2.0);
     float sd = sdRoundedBox(p, hs, r);
     if (sd > u_pad) { gl_FragColor = vec4(0.0); return; }
+    if (sd < -max(3.0 * u_glow * 0.72, 3.0)) { gl_FragColor = vec4(0.0); return; }
     float distIn = max(0.0, -sd);
     float outsideFade = min(max(u_pad - 0.4, 0.5), 4.4 * thickness);
     float outsideMask = 1.0 - smoothstep(0.0, outsideFade, max(0.0, sd));
@@ -168,6 +170,14 @@ export const BEAM_FRAG_SRC = `
     vec4 blobs = orbitGlowBlobs(p, abs(sd), hs, r, max(u_glow, 0.001) * 0.72);
     float blobGain = mix(0.32, 0.54, u_dark) * max(insideMask, 0.24 * outsideMask);
     acc += blobGain * blobs;
+    // Subtle dark-mode static base ring: keeps the bezel perceptible while the short arc is on the far side.
+    float ringWidth = max(1.0, 1.5 * thickness);
+    float darkRing = 0.12 * u_dark * (1.0 - smoothstep(0.0, ringWidth, abs(sd)));
+    if (darkRing > 0.0) {
+      vec4 ringColor = samplePalette(aParam);
+      acc.rgb += ringColor.rgb * darkRing;
+      acc.a += darkRing;
+    }
     float total = acc.a;
     if (total <= 0.0001) { gl_FragColor = vec4(0.0); return; }
     vec3 rgb = acc.rgb / total;
@@ -247,11 +257,16 @@ export function resolveAccentRgb(): readonly [number, number, number] {
     const docEl = document.documentElement;
     if (!docEl || typeof getComputedStyle !== 'function') return DEFAULT_ACCENT_RGB;
 
-    for (const el of [document.body, docEl]) {
-      if (!el) continue;
-      const rawPrimary = (getComputedStyle(el)?.getPropertyValue?.('--dsw-alias-brand-primary') ?? '').trim();
-      const direct = readCanvasRgb(rawPrimary);
-      if (direct) return direct;
+    // `--dsw-alias-brand-primary` is DSH's high-contrast ink colour (black in
+    // light / white in dark), not the brand accent. Prefer the real accent
+    // token and only fall back to brand-primary for legacy theme snapshots.
+    for (const varName of ['--dsw-alias-state-business-primary', '--dsw-alias-brand-primary']) {
+      for (const el of [document.body, docEl]) {
+        if (!el) continue;
+        const raw = (getComputedStyle(el)?.getPropertyValue?.(varName) ?? '').trim();
+        const direct = readCanvasRgb(raw);
+        if (direct) return direct;
+      }
     }
 
     if (!persistentAccentEl || !persistentAccentEl.isConnected) {
@@ -259,7 +274,7 @@ export function resolveAccentRgb(): readonly [number, number, number] {
       probe.setAttribute('data-dsh-pui-accent-probe', 'true');
       probe.setAttribute('aria-hidden', 'true');
       probe.style.cssText =
-        'position:fixed;left:-9999px;top:-9999px;color:var(--dsw-alias-brand-primary,#4D6BFE);pointer-events:none;visibility:hidden';
+        'position:fixed;left:-9999px;top:-9999px;color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4D6BFE));pointer-events:none;visibility:hidden';
       (document.head || document.body)?.append?.(probe);
       persistentAccentEl = probe;
     }
@@ -284,6 +299,14 @@ export function resolveBeamColors(paletteKey: ComposerBeamPalette | string): rea
 function initBeamGl(canvas: HTMLCanvasElement): GlBeamState | null {
   try {
     const gl =
+      (canvas.getContext?.('webgl2', {
+        alpha: true,
+        antialias: false,
+        premultipliedAlpha: true,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+      }) as WebGLRenderingContext | null) ||
       (canvas.getContext?.('webgl', {
         alpha: true,
         antialias: false,
@@ -531,14 +554,16 @@ export function ComposerWorkingBeam({
   useEffect(() => {
     const st = animRef.current;
     if (st.glFailed) return;
-    const shouldRun = st.active || st.fade > 0.001;
-    if (!shouldRun || st.box.w < 20 || st.box.h < 20) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const targetEl = frame || canvas;
     let inViewport = true;
-    const isVisible = () => isTargetVisible(targetEl, inViewport);
+    let visibilityCache = isTargetVisible(targetEl, inViewport);
+    const isVisible = () => visibilityCache;
+    const refreshVisibility = () => {
+      visibilityCache = isTargetVisible(targetEl, inViewport);
+    };
     const isFocused = () => (typeof document !== 'undefined' ? document.hasFocus?.() !== false : true);
 
     if (!st.glState) {
@@ -672,6 +697,7 @@ export function ComposerWorkingBeam({
     let count = 0;
     let paletteAt = -Infinity;
     let lastDark: boolean | undefined;
+    let darkTheme = isDarkThemeActive();
     let uploaded:
       | { dpr: number; w: number; h: number; r: number; pad: number; isDark: boolean; thickness: number }
       | undefined;
@@ -720,7 +746,7 @@ export function ComposerWorkingBeam({
         return;
       }
 
-      const isDark = isDarkThemeActive();
+      const isDark = darkTheme;
       let paletteChanged = false;
       if (!count || lastDark !== isDark || (followsAccent && now - paletteAt >= 500)) {
         const colors = resolveBeamColors(st.paletteKey);
@@ -806,6 +832,7 @@ export function ComposerWorkingBeam({
           const latest = entries[entries.length - 1];
           if (!latest) return;
           inViewport = Boolean(latest.isIntersecting);
+          refreshVisibility();
           wake();
         },
         { threshold: 0 },
@@ -815,23 +842,35 @@ export function ComposerWorkingBeam({
 
     wake();
     const win = globalThis.window || globalThis;
+    const unsubTheme = subscribeDomObserver(document, () => {
+      const nextDark = isDarkThemeActive();
+      if (nextDark !== darkTheme) {
+        darkTheme = nextDark;
+        wake();
+      }
+    });
+    const onViewportChanged = () => {
+      refreshVisibility();
+      wake();
+    };
     canvas.addEventListener?.('webglcontextlost', onContextLost, false);
-    document.addEventListener?.('visibilitychange', wake);
+    document.addEventListener?.('visibilitychange', onViewportChanged);
     win?.addEventListener?.('focus', wake);
     win?.addEventListener?.('blur', wake);
-    win?.addEventListener?.('resize', wake);
+    win?.addEventListener?.('resize', onViewportChanged);
 
     return () => {
       st.wake = null;
       pause();
       io?.disconnect?.();
+      unsubTheme();
       canvas.removeEventListener?.('webglcontextlost', onContextLost, false);
-      document.removeEventListener?.('visibilitychange', wake);
+      document.removeEventListener?.('visibilitychange', onViewportChanged);
       win?.removeEventListener?.('focus', wake);
       win?.removeEventListener?.('blur', wake);
-      win?.removeEventListener?.('resize', wake);
+      win?.removeEventListener?.('resize', onViewportChanged);
     };
-  }, [frame, active, box.w, box.h, box.r, paletteKey, motion]);
+  }, [frame, motion]);
 
   useEffect(() => {
     const st = animRef.current;
@@ -841,7 +880,7 @@ export function ComposerWorkingBeam({
     if (!st.glFailed && (st.active || st.fade > 0.001) && (modeChanged || (!st.raf && !st.cancelMotion && !st.timer))) {
       st.wake?.();
     }
-  });
+  }, [active, box.w, box.h, box.r, paletteKey, speedScale, thicknessScale, motion, motion?.active]);
 
   useEffect(() => {
     return () => {
@@ -876,8 +915,6 @@ export function ComposerWorkingBeam({
     };
   }, []);
 
-  if (box.w < 20 || box.h < 20) return null;
-
   if (fallback) {
     const pad = Math.max(5, Math.ceil(3.5 * clampedThickness + 1.5));
     const inset = 0.5;
@@ -890,6 +927,21 @@ export function ComposerWorkingBeam({
     const cols = resolveBeamColors(paletteKey);
     const toRgb = (c: GlColorStop) =>
       `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+    const sampleStop = (t: number): GlColorStop => {
+      const pos = t * Math.max(1, cols.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(cols.length - 1, lo + 1);
+      const f = pos - lo;
+      const a = cols[lo]!;
+      const b = cols[hi]!;
+      return [
+        a[0] + (b[0] - a[0]) * f,
+        a[1] + (b[1] - a[1]) * f,
+        a[2] + (b[2] - a[2]) * f,
+        a[3] + (b[3] - a[3]) * f,
+      ];
+    };
+    const stops = Array.from({ length: 6 }, (_, i) => sampleStop(i / 5));
     const gradId = `dsh-pui-beam-fb-${paletteKey || 'gemini'}-${reactId}`;
     const svgStyle = {
       '--dsh-pui-beam-speed': String(clampedSpeed),
@@ -915,11 +967,29 @@ export function ComposerWorkingBeam({
       >
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={toRgb(cols[0]!)} />
-            <stop offset="50%" stopColor={toRgb(cols[Math.floor(cols.length / 2)]!)} />
-            <stop offset="100%" stopColor={toRgb(cols[cols.length - 1]!)} />
+            {stops.map((stop, index) => (
+              <stop
+                key={index}
+                offset={`${Math.round((index / 5) * 100)}%`}
+                stopColor={toRgb(stop)}
+              />
+            ))}
           </linearGradient>
+          <filter id={`${gradId}-glow`} x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="3.5" />
+          </filter>
         </defs>
+        <path
+          className="dsh-pui-composer-beam-arc-glow"
+          d={d}
+          pathLength={100}
+          stroke={`url(#${gradId})`}
+          strokeWidth={Number((3.2 * clampedThickness).toFixed(2))}
+          strokeLinecap="round"
+          strokeDasharray="32 68"
+          opacity={0.42}
+          filter={`url(#${gradId}-glow)`}
+        />
         <path
           className="dsh-pui-composer-beam-arc"
           d={d}
@@ -962,8 +1032,6 @@ export interface ComposerOverlaySlotFactoryDeps {
   onSlotPresenceChange?: (mounted: boolean) => void;
 }
 
-const selectSelf = <T,>(snapshot: T): T => snapshot;
-
 /** Creates the slot component registered into `conversation.input.overlay`. */
 export function createComposerOverlaySlotComponent({
   store,
@@ -986,24 +1054,12 @@ export function createComposerOverlaySlotComponent({
       bridge.getSnapshot,
     );
 
-    const sessionsSnap = props.useSessions?.(selectSelf);
-    const workspacesSnap = props.useWorkspaces?.(selectSelf);
-    const statusesMap = props.useSessionStatus?.(selectSelf);
-
-    useEffect(() => {
-      if (sessionsSnap) bridge.setSessionsSnapshot(sessionsSnap);
-    }, [sessionsSnap]);
-
-    useEffect(() => {
-      if (workspacesSnap) bridge.setWorkspacesSnapshot(workspacesSnap);
-    }, [workspacesSnap]);
-
-    useEffect(() => {
-      if (statusesMap) bridge.setSessionStatuses(statusesMap);
-    }, [statusesMap]);
-
     const sid = props.sessionId;
-    const statusFromHook = sid ? statusesMap?.get(sid) : undefined;
+    // Only this session's status is needed here. ComposerDockProbe is the one
+    // place that mirrors the full sessions/workspaces/status snapshots to the bridge.
+    const statusFromHook = props.useSessionStatus?.((statuses) =>
+      sid ? statuses.get(sid) : undefined,
+    );
     const statusFromBridge = sid ? bridgeSnap.sessionsById.get(sid)?.status : undefined;
     const running = Boolean(
       statusFromHook?.running ??
@@ -1093,8 +1149,20 @@ export function createComposerPreviewFallback({
   let rootHost: HTMLElement | null = null;
   let reactRoot: ReactRootLike | null = null;
   let currentCard: HTMLElement | null = null;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
+  let syncScheduled = false;
   let disposed = false;
+
+  function scheduleSync(): void {
+    if (disposed || syncScheduled) return;
+    syncScheduled = true;
+    const run = () => {
+      syncScheduled = false;
+      if (!disposed) sync();
+    };
+    if (typeof queueMicrotask === 'function') queueMicrotask(run);
+    else void Promise.resolve().then(run);
+  }
 
   function clearPortal(): void {
     if (reactRoot) {
@@ -1162,17 +1230,14 @@ export function createComposerPreviewFallback({
     }
   }
 
-  const unsub = store.subscribe(sync);
-  if (typeof MutationObserver === 'function' && doc?.body) {
-    observer = new MutationObserver((records) => {
-      const relevant = records.some((r) => {
-        const target = r.target as Element | null;
-        return !target?.hasAttribute?.('data-dsh-pui-beam-preview-portal');
-      });
-      if (relevant) sync();
+  const unsub = store.subscribe(scheduleSync);
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
+    const relevant = records.some((r) => {
+      const target = r.target as Element | null;
+      return !target?.hasAttribute?.('data-dsh-pui-beam-preview-portal');
     });
-    observer.observe(doc.body, { childList: true, subtree: true });
-  }
+    if (relevant) scheduleSync();
+  });
   sync();
 
   return {
@@ -1185,8 +1250,8 @@ export function createComposerPreviewFallback({
       if (disposed) return;
       disposed = true;
       unsub();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       clearPortal();
       cleanupAccentProbe();
     },

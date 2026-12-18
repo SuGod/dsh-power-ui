@@ -6,6 +6,7 @@
 
 import type { DshBridge } from '../bridge.ts';
 import type { ClientStore } from '../store.ts';
+import { subscribeDomObserver } from '../dom-observer-hub.ts';
 
 export interface ProjectLimitEnhancer {
   sync(): void;
@@ -14,7 +15,6 @@ export interface ProjectLimitEnhancer {
 
 const HIDDEN_ATTR = 'data-dsh-pui-limit-hidden';
 const MORE_BTN_ATTR = 'data-dsh-pui-limit-more';
-const EXPANDED_BY_LIMIT_ATTR = 'data-dsh-pui-auto-expanded';
 
 function isExemptFromLimit(row: HTMLElement, bridge?: DshBridge): boolean {
   if (row.getAttribute('aria-current') === 'page' || row.getAttribute('aria-selected') === 'true') {
@@ -55,8 +55,10 @@ export function createProjectLimitEnhancer({
 }): ProjectLimitEnhancer {
   let disposed = false;
   let scheduled = false;
-  let observer: MutationObserver | null = null;
+  let unsubscribeObserver: (() => void) | null = null;
   const userExpandedGroups = new Set<string>();
+  // Survives host rerenders that replace the overflow button DOM node.
+  const autoExpandedGroups = new Set<string>();
   const suppressedNativeOverflows = new Set<HTMLElement>();
 
   function clearAll(): void {
@@ -113,8 +115,12 @@ export function createProjectLimitEnhancer({
         for (const r of sessionRows) r.removeAttribute(HIDDEN_ATTR);
         container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
         restoreNativeOverflow(nativeOverflowBtn);
-        if (nativeOverflowBtn && nativeOverflowBtn.getAttribute('aria-expanded') === 'false') {
-          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, 'true');
+        if (
+          nativeOverflowBtn &&
+          nativeOverflowBtn.getAttribute('aria-expanded') === 'false' &&
+          !autoExpandedGroups.has(groupKey)
+        ) {
+          autoExpandedGroups.add(groupKey);
           nativeOverflowBtn.click();
         }
         continue;
@@ -123,9 +129,8 @@ export function createProjectLimitEnhancer({
       // 10: Advance DSH watermark once (5 -> 10) if collapsed, and clamp >10 locally
       if (limit === 10 && nativeOverflowBtn) {
         const isCollapsed = nativeOverflowBtn.getAttribute('aria-expanded') === 'false';
-        const alreadyClickedOnce = nativeOverflowBtn.getAttribute(EXPANDED_BY_LIMIT_ATTR) === '10';
-        if (isCollapsed && !alreadyClickedOnce && sessionRows.length < 10) {
-          nativeOverflowBtn.setAttribute(EXPANDED_BY_LIMIT_ATTR, '10');
+        if (isCollapsed && !autoExpandedGroups.has(groupKey) && sessionRows.length < 10) {
+          autoExpandedGroups.add(groupKey);
           nativeOverflowBtn.click();
         }
       }
@@ -148,6 +153,13 @@ export function createProjectLimitEnhancer({
           row.removeAttribute(HIDDEN_ATTR);
         }
       });
+      if (limit >= 1 && limit <= 4 && nativeOverflowBtn && !expanded) {
+        const workspaceId = groupKey.startsWith('workspace:') ? groupKey.slice('workspace:'.length) : groupKey;
+        const totalWorkspaceSessions = bridge?.getSnapshot().workspaceSessionCounts?.get(workspaceId);
+        if (totalWorkspaceSessions !== undefined && totalWorkspaceSessions > sessionRows.length) {
+          hiddenCount += totalWorkspaceSessions - sessionRows.length;
+        }
+      }
 
       if (hiddenCount === 0 && !expanded) {
         container.querySelector(`:scope > [${MORE_BTN_ATTR}]`)?.remove();
@@ -223,11 +235,7 @@ export function createProjectLimitEnhancer({
 
   const unsub = store.subscribe(scheduleSync);
   const unsubBridge = bridge?.subscribe(scheduleSync);
-  const MutationObserverCtor =
-    doc?.defaultView?.MutationObserver ??
-    (typeof MutationObserver === 'function' ? MutationObserver : undefined);
-  if (MutationObserverCtor && doc?.body) {
-    observer = new MutationObserverCtor((records) => {
+  unsubscribeObserver = subscribeDomObserver(doc, (records) => {
       for (const rec of records) {
         const target = rec.target as Element | null;
         if (target?.hasAttribute?.(MORE_BTN_ATTR)) continue;
@@ -245,13 +253,6 @@ export function createProjectLimitEnhancer({
         return;
       }
     });
-    observer.observe(doc.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-row-key', 'aria-expanded'],
-    });
-  }
 
   sync();
 
@@ -262,9 +263,10 @@ export function createProjectLimitEnhancer({
       disposed = true;
       unsub();
       unsubBridge?.();
-      observer?.disconnect();
-      observer = null;
+      unsubscribeObserver?.();
+      unsubscribeObserver = null;
       userExpandedGroups.clear();
+      autoExpandedGroups.clear();
       clearAll();
     },
   };

@@ -182,7 +182,7 @@ dsh-power-ui/ (本地工作目录 d:\workspace\dsh-power-ui)
 
 ### 2.1 配置 Schema 与边界校验 (`src/shared/settings.ts`)
 
-1:1 映射 `reference/agy-powertools` 的 `beams-effects` 与 `beams-sidebar` 配置项，外加插件总开关（2026-12-17 起 `language` 配置已删除，共 25 键）：
+1:1 映射 `reference/agy-powertools` 的 `beams-effects` 与 `beams-sidebar` 配置项，外加插件总开关（2026-12-17 统一配置后共 37 键：1 基础总开关 + 10 流光与动效 + 10 侧栏与布局 + 16 推理等级滑条配置；下表为初版 25 键历史草案，现行字段见 §9.1/§9.2 与 `src/shared/settings.ts`）：
 
 | 所属组 | Key | 类型 / 枚举约束 | 默认值 | 归一化与校验规则 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -213,8 +213,9 @@ dsh-power-ui/ (本地工作目录 d:\workspace\dsh-power-ui)
 | ^ | `composerHideVoiceButton` | `boolean` | `false` | 布尔校验 |
 
 - **重置组常量**：
-  - `BEAMS_EFFECTS_RESET_KEYS`：13 键（`animationFps` 至 `sidebarHideNativeSpinner`）。
-  - `BEAMS_SIDEBAR_RESET_KEYS`：11 键（`sidebarTitleContext` 至 `composerHideVoiceButton`）。
+  - `BEAMS_EFFECTS_RESET_KEYS`：10 键（`animationFps` 至 `sidebarHideNativeSpinner`）。
+  - `BEAMS_SIDEBAR_RESET_KEYS`：10 键（`sidebarTitleContext` 至 `composerGitBar`）。
+  - `EFFORT_SLIDER_RESET_KEYS`：16 键（`effortMotion` 至 `effortEffectBurst`）。
 
 ### 2.2 色板定义与停止色算法 (`src/shared/palettes.ts`)
 
@@ -462,7 +463,7 @@ export function apply(ctx: ClientContext): () => void {
 2. **激活态判定**：
    - `beamActive = Boolean(enabled && composerWorkingBeam && (beamPreview || sessionState.running || sessionState.pendingInteraction))`
    - 支持连续淡入（`st.fade = min(1, fade + dt / 0.32)`，约 `320ms`）与淡出（`st.fade = max(0, fade - dt / 0.55)`，约 `550ms`），使用 Smoothstep `fade * fade * (3 - 2 * fade)` 防止突兀断层。
-3. **WebGL2 / WebGL1 着色器细节**：
+3. **WebGL2 优先 / WebGL1 回退着色器细节**：
    - 完整保留 `BEAM_VERT_SRC` 与 `BEAM_FRAG_SRC`：
      - `sdRoundedBox(p, hs, r)` 计算当前像素到圆角卡片边界精确有向距离；
      - `perimeterParam` 与 `boundaryPoint` 计算周长归一化弧参数 `0..1`（弧长占比 `u_arc = 0.34`，角速度 `(dt * speedScale) / 2.8`）；
@@ -550,7 +551,7 @@ export function apply(ctx: ClientContext): () => void {
      - 参考 DSH `SessionPanel.module.css` 源码（`--panel-min-width: 300px; --panel-clear: 40px; --panel-edge: 8px`，默认须 `348px` gutter 才 dock）：当启用 `html[data-dsh-pui-pin-overview="true"]` 且窗口宽度 `>= 768px`（非移动端抽屉模式）时，向 `[data-conversation-content]:not([data-conversation-variant='embedded'])` 注入平滑紧缩参数：
        `--panel-min-width: 220px; --panel-clear: 24px; --panel-edge: 8px; --dsh-chat-end-reserve: clamp(248px, 30vw, 352px);`
        并约束右侧停靠面板最大/最小宽度为 `clamp(220px, 28vw, 320px)`，让 DSH 原生的 `dockProbe` 在中窄桌面屏继续判定有足够空间（`fits = true`），从而保持原生稳态侧停而不降级为遮挡型浮层；
-     - 同时在 `conversation.session.header.utilities` 槽位挂载 `OverviewPinButton`（`24×24px` 按钮，图钉 SVG 在锁定状态垂直正立并高亮 `--dsw-alias-label-primary`，未锁定状态旋转 `35deg` 淡化展示），一键即时更新 `pinOverview`。
+      - 同时在 `conversation.session.header.utilities` 槽位挂载 `OverviewPinButton`（`28×28px` 按钮，未锁定状态 `--dsw-alias-label-secondary` 图钉旋转 `35deg`，锁定后转正并以 `--dsw-alias-state-business-primary` 高亮及 12% 同色底），一键即时更新 `pinOverview`。
 3. **`composerHideVoiceButton`**：
    - 启用时置 `html[data-dsh-pui-hide-voice="true"]`。依据实测 DSH `InputBar.tsx` + `VoiceInput.tsx` 源码，精确构造保护型 CSS：
      - 定位 `[data-composer-card]` 内底部控制行最右侧 `activity` 插槽容器：仅当其未处于激活扩展状态（即不含正在录音的波形、状态点、取消/停止录制按钮或反馈操作按钮，且未占满整行扩展态）时对其内部空闲麦克风按钮 `display: none !important`；一旦语音录制/转写启动立刻无条件正常显现。
@@ -584,7 +585,7 @@ export function apply(ctx: ClientContext): () => void {
 
 ### 7.3 自动化单元测试套件 (`test/*.test.mjs`, `node:test`)
 
-1. **`settings.test.mjs`**：校验 25 键默认值、速度/粗细夹逼 (`25..200`)、枚举拒绝、`BEAMS_EFFECTS_RESET_KEYS` / `BEAMS_SIDEBAR_RESET_KEYS` 局部重置及非法 JSON 回退。
+1. **`settings.test.mjs`**：校验 37 键默认值、速度/粗细夹逼 (`25..200`)、枚举拒绝、`BEAMS_EFFECTS_RESET_KEYS` / `BEAMS_SIDEBAR_RESET_KEYS` / `EFFORT_SLIDER_RESET_KEYS` 局部重置及非法 JSON 回退。
 2. **`palettes-and-motion.test.mjs`**：校验 5 套流光色板 Float/Hex 精度、`expandPaletteStops` 6 段插值、`createMotionController` 在 `15/30/60/0fps` 及 `document.hidden` 切换下的调度精度和 `dispose()` 清理。
 3. **`git-context.test.mjs`**：临时建立真 Git 仓库 + `git worktree add` 派生工作树，实测 `.git` 文件定位、操作状态标记 (`MERGE_HEAD`)、分支占用的识别、合法分支切换、`CHECKOUT_CONFLICT` 拦截与 `UNSAFE_BRANCH_RE` 拒绝注入。
 4. **`running-group-state.test.mjs`**：完整验证 `RunningGroup` 状态机跃迁 (`running` -> `waiting` -> `unread` -> `keepRead` -> `dismissed`)、`pointerInGroup` 悬停保护、单行 `×` / 清空已读后静默不回弹以及新消息再次唤醒行为。

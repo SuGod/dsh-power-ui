@@ -1,4 +1,4 @@
-// @ts-nocheck
+// @ts-nocheck — legacy reference port; pure math is being migrated incrementally to src/client/effort/math.ts.
 /** Effort slider integration ported from reference/dsh-codex-effort-slider/lib/client.js (read-only reference, adapted for dsh-power-ui). */
 import React from 'react';
 import ReactDOM from 'react-dom';
@@ -6,6 +6,7 @@ import { createTranslator, resolveLanguage, type I18nKey } from '../shared/i18n.
 import { DEFAULT_SETTINGS, type PowerUiSettings } from '../shared/settings.ts';
 import { PLUGIN_ID as PACKAGE_ID, PLUGIN_VERSION } from '../shared/version.ts';
 import type { ClientStore } from './store.ts';
+import { subscribeDomObserver } from './dom-observer-hub.ts';
 
     /** 仍然注册一个（不可见的）插槽条目：它是**每会话**拿到 sessionId 与 ctx 的立足点。 */
     var SLOT_NAME = "conversation.input.right";
@@ -1526,7 +1527,7 @@ import type { ClientStore } from './store.ts';
       var composerBarPrevShadow = "";
       var seatColor = ""; // 组件给的当前颜色：重新抓到元素时立刻补上，不必等下一次渲染
       var seatLevels = null;
-      var observer = null;
+      var unsubscribeObserver = null;
       var timer = null;
       var disposed = false;
       var seatLabels = options.seatLabels; // () => string[]，全部已知档位名
@@ -1671,24 +1672,19 @@ import type { ClientStore } from './store.ts';
       function start() {
         scan();
         var MO = win && (win.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null));
-        if (typeof MO === "function") {
-          try {
-            // perf (#24)：给 MO 回调加 rAF 防抖 ✓ —— 拖动时每次 React setState 都会触发 MO，
-            // 若每次都同步 scan() 就会 querySelectorAll → 强制回流，形成级联布局抖动。
-            var scanPending = false;
-            observer = new MO(function () {
-              if (scanPending) return;
-              scanPending = true;
-              (typeof win.requestAnimationFrame === "function" && doc.visibilityState !== "hidden" ? win.requestAnimationFrame.bind(win) : function (cb) { (win.setTimeout || setTimeout)(cb, 16); })(function () {
-                scanPending = false;
-                if (!disposed) scan();
-              });
+        if (typeof MO === "function" && doc) {
+          // perf (#24)：共享 hub 回调仍保留 rAF 防抖 —— 拖动时每次 React setState 都会触发 MO，
+          // 若每次都同步 scan() 就会 querySelectorAll → 强制回流，形成级联布局抖动。
+          var scanPending = false;
+          unsubscribeObserver = subscribeDomObserver(doc, function () {
+            if (scanPending) return;
+            scanPending = true;
+            (typeof win.requestAnimationFrame === "function" && doc.visibilityState !== "hidden" ? win.requestAnimationFrame.bind(win) : function (cb) { (win.setTimeout || setTimeout)(cb, 16); })(function () {
+              scanPending = false;
+              if (!disposed) scan();
             });
-            observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
-            return;
-          } catch (error) {
-            observer = null;
-          }
+          });
+          return;
         }
         // 没有 MutationObserver 时退化成低频轮询；反正每轮都很便宜。
         if (win && typeof win.setInterval === "function") timer = win.setInterval(scan, 400);
@@ -1785,9 +1781,9 @@ import type { ClientStore } from './store.ts';
           try { if (composerBar !== null) composerBar.style.boxShadow = composerBarPrevShadow; } catch (error) { /* 忽略 */ }
           composerBar = null;
           composerBarPrevShadow = "";
-          if (observer !== null) {
-            try { observer.disconnect(); } catch (error) { /* 忽略 */ }
-            observer = null;
+          if (unsubscribeObserver !== null) {
+            try { unsubscribeObserver(); } catch (error) { /* 忽略 */ }
+            unsubscribeObserver = null;
           }
           if (timer !== null) {
             try { win.clearInterval(timer); } catch (error) { /* 忽略 */ }
@@ -2830,7 +2826,7 @@ import type { ClientStore } from './store.ts';
         // 只在当前滑条上拦截纵向滚动，不能用 React 默认的被动 wheel 监听。
         node.addEventListener("wheel", onWheel, { passive: false });
         return function () { node.removeEventListener("wheel", onWheel); };
-      });
+      }, [host, locked, autoMode, settings.wheelTrack, levelCount, wheelGesture, effectiveIndex]);
 
       function cancelMotion() {
         activePointerRef.current = null;
@@ -3081,6 +3077,8 @@ import type { ClientStore } from './store.ts';
       POINTER_SPEED_TAU: POINTER_SPEED_TAU,
       motionStep: motionStep,
       motionSettled: motionSettled,
+      snapOnRelease: snapOnRelease,
+      wheelStep: wheelStep,
       decayPointerSpeed: decayPointerSpeed,
       releaseIndexFor: releaseIndexFor,
       clampAbs: clampAbs,
