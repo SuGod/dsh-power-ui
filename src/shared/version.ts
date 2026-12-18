@@ -7,7 +7,7 @@
  */
 
 export const PLUGIN_ID = 'dsh-power-ui';
-export const PLUGIN_VERSION = '0.1.0';
+export const PLUGIN_VERSION = '0.2.0';
 export const DSH_ENGINE_RANGE = '^0.3.0-rc.2';
 
 export const GITHUB_REPO_SLUG = 'SuGod/dsh-power-ui';

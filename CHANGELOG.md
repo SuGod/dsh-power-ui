@@ -3,6 +3,24 @@
 All notable changes to `dsh-power-ui` are documented in this file.
 Versioning follows [Semantic Versioning 2.0.0](https://semver.org/) and the DSH bundle upgrade contract in [docs/versioning-and-upgrade.md](docs/versioning-and-upgrade.md).
 
+## [v0.2.0] - 2026-12-18
+
+### Added
+
+- **Composer Git & Worktree Pill enhancements**: single `git status --porcelain=v2 --branch` probe (`parseGitStatusPorcelainV2`) replaces multiple git calls; branch popover now flips above/below the trigger with viewport clamping, supports keyboard navigation (`ArrowUp/Down` + `Enter`) and `aria-activedescendant`, shows branch count / dirty summary / refresh action, and exposes placement metadata.
+- **Effort Slider**: pure typed `effort/math.ts` (`wheelStep`, detent target, index↔pct) and `effort/motion-engine.ts` extracted with dedicated tests; settings demo now supports pointer dragging and wheel tracking; slider styles install independently of remote model-directory readiness.
+- **Settings & previews**: inline working-composer beam preview stage, sidebar waiting-state sample, version-check tarball URL copy / publish date / retry & dismiss strings, and updated pin-overview button styling.
+- **Docs**: T3Code theme system research notes, theme settings research & development plan, SVG prototypes, and the 2026-12-18 memory audit report.
+
+### Fixed
+
+- **Composer Beam corner alignment**: reads DSH `corner-shape: superellipse(1.5)` (`k = 2^1.5`) from computed style and renders a true superellipse SDF / perimeter / blob path in WebGL (with SVG superellipse fallback and a deferred re-measure), so beam corners match DSH's squircle corners; includes `corner-shape` parser/path tests.
+- **Memory / performance hardening**: `ComposerDockProbe` now projects only the bridge-relevant scalar fields with value equality and memoized DTO reuse; bridge input paths (probe setters and direct `ctx.sessions.list` / `workspaces` / `sessionStatus` subscriptions) never retain raw `SessionListState` / `projectionsBySession` and skip projection-only frames; bridge snapshot construction no longer scans all sessions per id (removes O(N²)); running-group retained items, layout-override session set, and project-limit detached overflow nodes are now bounded/cleaned.
+
+### Changed
+
+- Version bumped to `0.2.0`; README/install examples and release artifacts synchronized.
+
 ## [v0.1.0] - 2026-12-17
 
 Initial public release of `dsh-power-ui` for DeepSeek Harness (`^0.3.0-rc.2`, verified on `0.3.0-rc.3`). Aligns the development baseline (`1.0.0`) cleanly to `v0.1.0` with a unified plugin versioning and upgrade mechanism.

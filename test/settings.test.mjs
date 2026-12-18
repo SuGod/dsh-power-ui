@@ -841,7 +841,6 @@ test('dist/client.js loads via __ModuleLoader__, registers settings slots, syncs
 test('version utilities, schema migrations, update checker, and /__pui/version routes work cleanly', async () => {
   const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8'));
   assert.equal(PLUGIN_VERSION, pkg.version);
-  assert.equal(PLUGIN_VERSION, '0.1.0');
   assert.equal(isValidSemver(PLUGIN_VERSION), true);
   assert.equal(isValidSemver('not-semver'), false);
 

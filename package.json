@@ -1,6 +1,6 @@
 {
   "name": "dsh-power-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Border beams, sidebar running monitor, workspace layout enhancements, and reasoning effort slider for DeepSeek Harness.",
   "author": "SuGod",
   "repository": {

@@ -1,4 +1,4 @@
-# dsh-power-ui（`v0.1.0`）
+# dsh-power-ui（`v0.2.0`）
 
 为 **DeepSeek Harness（DSH `^0.3.0-rc.2`，已在 `0.3.0-rc.3` 实机验证）** 打造的界面增强组合包：提供 **WebGL 输入框流光、侧栏运行监控分组、Codex 风格推理等级滑条、工作区 Git 分支胶囊、工作区布局增强** 以及原生风格的 **Power UI 设置页**。
 
@@ -83,7 +83,7 @@ github:SuGod/dsh-power-ui
 或指定版本标签：
 
 ```text
-github:SuGod/dsh-power-ui#v0.1.0
+github:SuGod/dsh-power-ui#v0.2.0
 ```
 
 > 仓库已随版本提交预编译的 `dist/host.js` 与 `dist/client.js`，安装时无需运行构建脚本。
@@ -93,7 +93,7 @@ github:SuGod/dsh-power-ui#v0.1.0
 在「添加插件」输入框粘贴最新 Release 产物直链（或填入本地插件目录路径）：
 
 ```text
-https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
+https://github.com/SuGod/dsh-power-ui/releases/download/v0.2.0/dsh-power-ui-0.2.0.tgz
 ```
 
 或使用 DSH CLI：
@@ -103,10 +103,10 @@ https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.
 dsh plugin --profile web add dsh-power-ui
 
 # 从 GitHub 仓库安装
-dsh plugin --profile web add github:SuGod/dsh-power-ui#v0.1.0
+dsh plugin --profile web add github:SuGod/dsh-power-ui#v0.2.0
 
 # 从 GitHub Release 压缩包或本地打包安装
-dsh plugin --profile web add ./dsh-power-ui-0.1.0.tgz
+dsh plugin --profile web add ./dsh-power-ui-0.2.0.tgz
 ```
 
 ---
@@ -120,9 +120,9 @@ dsh plugin --profile web add ./dsh-power-ui-0.1.0.tgz
   ```bash
   dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add github:SuGod/dsh-power-ui
   ```
-- 从 Release 压缩包升级到指定版本（以 `0.1.0` 为例）：
+- 从 Release 压缩包升级到指定版本（以 `0.2.0` 为例）：
   ```bash
-  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.1.0/dsh-power-ui-0.1.0.tgz
+  dsh plugin --profile web remove dsh-power-ui && dsh plugin --profile web add https://github.com/SuGod/dsh-power-ui/releases/download/v0.2.0/dsh-power-ui-0.2.0.tgz
   ```
 
 ---

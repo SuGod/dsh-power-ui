@@ -950,7 +950,7 @@ function createTranslator(lang) {
 
 // src/shared/version.ts
 var PLUGIN_ID = "dsh-power-ui";
-var PLUGIN_VERSION = "0.1.0";
+var PLUGIN_VERSION = "0.2.0";
 var DSH_ENGINE_RANGE = "^0.3.0-rc.2";
 var GITHUB_RELEASES_URL = "https://github.com/SuGod/dsh-power-ui/releases";
 var SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
